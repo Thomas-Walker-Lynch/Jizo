@@ -1,0 +1,56 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+shell
+
+A Python prompt on a symbol table tree and a session database; help() at
+the prompt tells how to use it. The session is a directory made with the
+session command.
+
+Usage: shell <dirp_session> [FI <program>]* [init <address>]*
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  <dirp_session>       the session directory
+  FI <program>         add a program's symbol table tree, under its name: a package
+                       directory or module file named <program>, or <program>.py, found
+                       on FI_PATH, or given as a path containing '/'
+  init <address>       after each loaded module's own init, call the function at the
+                       dotted address, such as Mine.start; in the order given
+"""
+
+import sys ,os
+sys.path.insert(0 ,os.path.dirname(os.path.realpath(__file__)))
+
+import Shell
+
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  dirp__session ,rest = argv[0] ,argv[1:]
+  list__fi ,list__init = [] ,[]
+  while rest:
+    if rest[0] == "FI" and len(rest) >= 2: list__fi.append(rest[1])
+    elif rest[0] == "init" and len(rest) >= 2: list__init.append(rest[1])
+    else:
+      print(f"Error: unknown arguments: {' '.join(rest)}" ,file=sys.stderr)
+      print(__doc__.strip())
+      return 1
+    rest = rest[2:]
+  try:
+    Shell.start(dirp__session ,list__fi ,list__init)
+  except Exception as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    print(__doc__.strip())
+    Shell.stop()
+    return 1
+  try:
+    Shell.prompt__run()
+  finally:
+    Shell.stop()
+  return 0
+
+if __name__ == "__main__":
+  sys.exit(CLI())

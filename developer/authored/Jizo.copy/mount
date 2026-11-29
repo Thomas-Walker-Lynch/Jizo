@@ -1,0 +1,80 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+mount
+
+Mount a storage for an account. Root mounts a real storage, from the copy
+the install command puts in /usr/local/lib/Jizo, naming the account it is
+given to:
+
+  /usr/local/lib/Jizo/mount Raisinette for Thomas·developer read-only
+
+The storage <name> is the block device /dev/mapper/<name>, opened as by
+cryptsetup open. Its file system is mounted at /run/Jizo/<name>, root's
+alone, and bindfs shows it at /mnt/Jizo/<name> with every file owned by the
+account: the account can read every file, and on a read-write storage change
+them, and no other account can enter it. It is nosuid, nodev and noexec, and
+chown and chmod are refused, so it never changes who owns a file on the
+storage. The unmount command undoes it.
+
+A test refers to no real device. Under the tester's own account, not root,
+mount test shows the faux device tester/data/device/<name> at
+tester/data/mnt/<name>, with the same options.
+
+Usage: mount <storage> for <account> [read-only]
+       mount [preview] [test] <storage> [for <account>] [read-only]
+       mount [test] list
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  <storage>            the storage's name, such as Raisinette, or its mount point,
+                       such as /mnt/Jizo/Raisinette; in a test, such as faux_source
+  for <account>        the account given the storage; a test takes none
+  read-only            mount it read-only
+  list                 list the storages mounted in /mnt/Jizo, or in a test tester/data/mnt
+  preview              check the request, and mount nothing
+  test                 mount a faux device
+"""
+
+import sys ,os
+sys.path.insert(0 ,os.path.dirname(os.path.realpath(__file__)))
+
+import CommandLine
+import Mount
+from Log import Log
+
+
+def argument__parse(rest):
+  "(storage ,account or None ,read_only), or None when rest is not that"
+  if not rest: return None
+  storage ,rest = rest[0] ,rest[1:]
+  account = None
+  if len(rest) >= 2 and rest[0] == "for":
+    account ,rest = rest[1] ,rest[2:]
+  if rest == ["read-only"]: return storage ,account ,True
+  if rest == []: return storage ,account ,False
+  return None
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if CommandLine.is__help(argv):
+    print(__doc__.strip())
+    return 0
+  parsed = CommandLine.prefix__parse(argv)
+  if parsed is None: return 1
+  preview ,test ,rest = parsed
+
+  if rest == ["list"]:
+    for point ,device ,type in Mount.list__storage():
+      print(f"  {point}  {device}  {type}")
+    return 0
+
+  argument = argument__parse(rest)
+  if argument is None: return CommandLine.unknown(argv ,__doc__)
+  storage ,account ,read_only = argument
+  log = Log(f"mount  {storage}" + (f"  for {account}" if account else "") + ("  read-only" if read_only else "")
+            + ("  (test)" if test else "") ,preview)
+  Mount.storage__mount(storage ,read_only ,account ,log ,preview)
+  return log.summary()
+
+if __name__ == "__main__":
+  sys.exit(CLI())

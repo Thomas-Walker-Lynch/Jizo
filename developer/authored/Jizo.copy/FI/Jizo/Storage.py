@@ -1,0 +1,52 @@
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+Storage - mounting storages, the accumulator, and the homes, ['Jizo' ,'Storage'].
+In a real run root mounts a storage named <name>, from /dev/mapper/<name>,
+and gives it to an account, outside the shell; it is seen at
+/mnt/Jizo/<name>. In a test session mount and unmount here mount the faux
+device tester/data/device/<name> at tester/data/mnt/<name>.
+"""
+
+import Shell
+import Place
+import Mount
+import Session
+from Log import Log
+
+_reported = Shell.reported__make(Session.LIST__ERROR)
+
+
+@_reported
+def mount(storage ,read_only=False ,preview=False):
+  """In a test session, mount the faux device of that name. A real storage is mounted under root, outside the shell."""
+  log = Log(f"mount  {storage}" + ("  read-only" if read_only else "") + ("  (test)" if Place.is__test else "") ,preview)
+  Mount.storage__mount(storage ,read_only ,None ,log ,preview)
+  log.summary()
+
+@_reported
+def unmount(storage ,preview=False):
+  """In a test session, unmount the faux device. The accumulator holds the session, so it is unmounted after leaving the shell."""
+  name = Place.storage__name_of(storage)
+  if name == Session.storage:
+    raise Session.SessionError(f"{name} is the accumulator, which holds this session; leave the shell, then unmount it"
+                               " with the unmount command")
+  log = Log(f"unmount  {storage}" + ("  (test)" if Place.is__test else "") ,preview)
+  Mount.storage__unmount(name ,log ,preview)
+  log.summary()
+
+@_reported
+def mounted():
+  """Print the storages mounted in the mount directory: /mnt/Jizo, or in a test tester/data/mnt."""
+  for point ,device ,type in Mount.list__storage():
+    print(f"  {point}  {device}  {type}")
+
+@_reported
+def accumulator():
+  """The root of the accumulator storage, which holds this session, such as '/mnt/Jizo/Eagle'."""
+  Session.db__required()
+  return Place.path__system(Session.storage ,b"")
+
+@_reported
+def account_data(storage):
+  """The path of the homes on the Account-Tree storage given by name or root, to give to walk."""
+  return Place.account_data(storage)

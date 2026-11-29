@@ -1,0 +1,143 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+faux_device
+
+Make the faux devices the tests mount: directories in
+$REPO_HOME/tester/data/device made to look like storages. Nothing outside
+tester/data is touched.
+
+  faux_accumulator   an Account-Tree storage: home/Account-Tree/account-data
+                     holding the homes Thomas·archive and Thomas·developer
+  faux_source        an old archive: copies of some accumulator files, files of
+                     the same length with other content, a unique file, an empty
+                     file, a name that is not UTF-8, a symbolic link, a pipe, and
+                     a stale home/Jizo_archive-tool_data, which a walk skips
+
+The content is the same each time it is made, so test results can be
+compared from run to run.
+
+Usage: faux_device make
+       faux_device make large
+       faux_device clean
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  make                 make the two faux devices; refused when they exist
+  make large           the same, with a 2 GiB file in each, the second a copy of
+                       the first, so reading them is slow enough to interrupt by hand
+  clean                delete tester/data/device and tester/data/mnt; refused while
+                       anything is mounted in tester/data/mnt
+"""
+
+import os ,random ,shutil ,sys
+from pathlib import Path
+
+NAME__ACCUMULATOR = "faux_accumulator"
+NAME__SOURCE = "faux_source"
+SEED = 20261127
+BYTE__BIG = 1 << 20
+BYTE__LARGE = 2 << 30
+
+
+class FauxDeviceError(Exception):
+  pass
+
+
+def dirpa__test_data():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise FauxDeviceError("REPO_HOME is not set; run this from the tester role")
+  return Path(os.path.realpath(repo_home)) / "tester" / "data"
+
+def file__write(fpa ,content):
+  fpa.parent.mkdir(parents=True ,exist_ok=True)
+  fpa.write_bytes(content)
+  print(f"  {'wrote':<16}{os.fsdecode(bytes(fpa)).encode('utf-8' ,'surrogateescape').decode('utf-8' ,'backslashreplace')}  ({len(content)} bytes)")
+
+def file__write_random(fpa ,length ,seed):
+  """Write length bytes, the same for the same seed, a mebibyte at a time."""
+  fpa.parent.mkdir(parents=True ,exist_ok=True)
+  rng = random.Random(seed)
+  with open(fpa ,"wb") as f:
+    left = length
+    while left:
+      n = min(left ,1 << 20)
+      f.write(rng.randbytes(n))
+      left -= n
+  print(f"  {'wrote':<16}{fpa}  ({length} bytes)")
+
+def faux_device__make(is__large):
+  dirpa__data = dirpa__test_data()
+  dirpa__device = dirpa__data / "device"
+  accumulator = dirpa__device / NAME__ACCUMULATOR
+  source = dirpa__device / NAME__SOURCE
+  for d in (accumulator ,source):
+    if d.exists():
+      raise FauxDeviceError(f"{d} exists; faux_device clean deletes the faux devices")
+  print(f"faux_device make  {dirpa__device}")
+
+  # the accumulator: an Account-Tree storage
+  home = accumulator / "home" / "Account-Tree" / "account-data"
+  file__write(accumulator / "home" / "Account-Tree" / "database.sqlite3" ,b"")
+  file__write(home / "Thomas·archive" / "photo" / "a.txt" ,b"alpha\n")
+  file__write(home / "Thomas·archive" / "photo" / "b.txt" ,b"bravo\n")
+  file__write_random(home / "Thomas·archive" / "photo" / "big.bin" ,BYTE__BIG ,SEED)
+  file__write(home / "Thomas·developer" / "project" / "c.txt" ,b"charl\n")
+  file__write(home / "Thomas·developer" / "project" / "empty" ,b"")
+
+  # the source: an old archive
+  file__write(source / "old" / "photo" / "a-copy.txt" ,b"alpha\n")
+  file__write_random(source / "deep" / "1" / "2" / "big-copy.bin" ,BYTE__BIG ,SEED)
+  file__write(source / "old" / "misc" / "d.txt" ,b"delta\n")
+  file__write(source / "old" / "misc" / "unique.txt" ,b"a longer unique file\n")
+  file__write(source / "old" / "misc" / "empty-too" ,b"")
+  file__write(Path(os.fsdecode(bytes(source / "old" / "misc") + b"/n\xe4me.txt")) ,b"bravo\n")
+  os.symlink("../photo" ,source / "old" / "misc" / "link")
+  print(f"  {'linked':<16}{source / 'old' / 'misc' / 'link'} -> ../photo")
+  os.mkfifo(source / "old" / "misc" / "pipe" ,0o600)
+  print(f"  {'made':<16}{source / 'old' / 'misc' / 'pipe'}  (a pipe)")
+  file__write(source / "home" / "Jizo_archive-tool_data" / "stale" ,b"left from an old session\n")
+
+  if is__large:
+    file__write_random(home / "Thomas·archive" / "video" / "large.bin" ,BYTE__LARGE ,SEED + 1)
+    file__write_random(source / "old" / "video" / "large-copy.bin" ,BYTE__LARGE ,SEED + 1)
+
+  (dirpa__data / "mnt").mkdir(parents=True ,exist_ok=True)
+  print("mount them, under this account, with:")
+  print(f"  mount test {NAME__ACCUMULATOR}")
+  print(f"  mount test {NAME__SOURCE} read-only")
+
+def faux_device__clean():
+  dirpa__data = dirpa__test_data()
+  dirpa__mount = dirpa__data / "mnt"
+  prefix = str(dirpa__mount) + "/"
+  with open("/proc/self/mountinfo") as f:
+    mounted = [line.split()[4] for line in f if line.split()[4].startswith(prefix)]
+  if mounted:
+    raise FauxDeviceError(f"mounted in {dirpa__mount}: {', '.join(mounted)}; unmount them first, with unmount test <name>")
+  print(f"faux_device clean  {dirpa__data}")
+  for d in (dirpa__data / "device" ,dirpa__mount):
+    if d.exists():
+      shutil.rmtree(d)
+      print(f"  {'deleted':<16}{d}")
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  try:
+    if argv == ["make"]: faux_device__make(False)
+    elif argv == ["make" ,"large"]: faux_device__make(True)
+    elif argv == ["clean"]: faux_device__clean()
+    else:
+      print(f"Error: unknown arguments: {' '.join(argv)}" ,file=sys.stderr)
+      print(__doc__.strip())
+      return 1
+  except (FauxDeviceError ,OSError) as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  return 0
+
+if __name__ == "__main__":
+  sys.exit(CLI())

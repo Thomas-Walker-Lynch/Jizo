@@ -1,3 +1,15 @@
 #!/usr/bin/env bash
 script_afp=$(realpath "${BASH_SOURCE[0]}")
 
+# The commands promoted to consumer/, so the tester runs what was promoted by
+# name: from consumer/Jizo session, mount and unmount, and from
+# consumer/Shell shell. They come after the role's tool directory, which
+# stays first, and before the shared and system directories, so in this
+# shell `mount` is the Jizo mount, the system's being /usr/bin/mount, and
+# `session` is Jizo's, the shell's own being $REPO_HOME/consumer/Shell/session.
+PATH="$ROLE_HOME/tool:$REPO_HOME/consumer/Jizo:$REPO_HOME/consumer/Shell:$PATH"
+if declare -F clean_path >/dev/null; then clean_path; fi
+export PATH
+
+# where the shell finds the programs named with FI, such as FI Jizo
+export FI_PATH="$REPO_HOME/consumer/Jizo/FI"
