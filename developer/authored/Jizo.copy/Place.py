@@ -10,9 +10,13 @@ is kept relative to the storage's root, so a record stays correct wherever
 the storage is next mounted.
 
 A test refers to no real device and to nothing outside the tester's data,
-$REPO_HOME/tester/data. A test storage's device is a directory made to look
-like a storage, tester/data/device/<name>, and its view is mounted, with the
-storage's options, at tester/data/mnt/<name>. Paths are given
+$REPO_HOME/tester/data, which a test takes as its /: an absolute path given
+in a test is a path under tester/data, and a path is shown that way, so a
+test command reads as the real one does. tester/data holds dev/mapper and
+mnt/Jizo as a system does. A test storage's device is a directory made to
+look like a storage, tester/data/dev/mapper/<name>, and its view is mounted,
+with the storage's options, at tester/data/mnt/Jizo/<name>: in the test, at
+/mnt/Jizo/<name>. Paths are given
 as the paths they are, such as $REPO_HOME/tester/data/mnt/faux_source/old,
 or relative to the working directory, data/mnt/faux_source/old from the
 tester directory; a path outside tester/data is refused. root__set is called
@@ -33,8 +37,6 @@ import Mount·Kernel as Kernel
 DIRPA__MOUNT__REAL = Path(Kernel.DIRPA__VIEW)
 DIRPA__DEVICE__REAL = Path("/dev/mapper")
 DIRPR__TEST_DATA = Path("tester") / "data"
-DIRN__TEST_DEVICE = "device"
-DIRN__TEST_MOUNT = "mnt"
 
 # Jizo's data directory, relative to a storage's root: the session directory
 DIRR__JIZO_DATA = Path("home") / "Jizo_archive-tool_data"
@@ -42,7 +44,7 @@ FILEN__ABOUT = "about_this-directory.txt"
 TEXT__ABOUT = """\
 This directory holds the data of Jizo, an archive management utility. It is
 a shell session: session.sqlite3, its database, records what Jizo found on
-the storages it has walked and what it concluded about them.
+the storages it has listed and what it concluded about them.
 
 It is not a home directory, and no account has this name. It is in home/
 because on an Account-Tree storage home/ is the btrfs subvolume that holds
@@ -71,8 +73,8 @@ dirpa__test_data = None
 def root__set(test):
   """
   Set, for the rest of the run, where storages are mounted and where their
-  devices are: /mnt/Jizo and /dev/mapper in a real run, and tester/data/mnt and
-  tester/data/device in a test.
+  devices are: /mnt/Jizo and /dev/mapper in a real run, and the same under
+  tester/data, which is the test's /, in a test.
   """
   global is__test ,dirpa__mount ,dirpa__device ,dirpa__test_data
   if test:
@@ -80,24 +82,40 @@ def root__set(test):
     if not repo_home:
       raise PlaceError("test needs REPO_HOME; enter the tester role with ./setup tester")
     dirpa__test_data = Path(os.path.realpath(repo_home)) / DIRPR__TEST_DATA
-    dirpa__mount = dirpa__test_data / DIRN__TEST_MOUNT
-    dirpa__device = dirpa__test_data / DIRN__TEST_DEVICE
+    dirpa__mount = dirpa__test_data / DIRPA__MOUNT__REAL.relative_to("/")
+    dirpa__device = dirpa__test_data / DIRPA__DEVICE__REAL.relative_to("/")
   else:
     dirpa__test_data = None
     dirpa__mount = DIRPA__MOUNT__REAL
     dirpa__device = DIRPA__DEVICE__REAL
   is__test = bool(test)
 
+def is__in_test_data(dirpa):
+  return dirpa == dirpa__test_data or dirpa__test_data in dirpa.parents
+
 def absolute(path):
   """
-  path made absolute against the working directory, with '.' and '..' taken
-  out by the path's text alone; symbolic links are not followed. In a test a
-  path outside tester/data is refused.
+  The system path of path, with '.' and '..' taken out by the path's text
+  alone; symbolic links are not followed. A relative path is taken from the
+  working directory. In a test, an absolute path is under tester/data, the
+  test's /, unless it is a system path there already; and a path outside
+  tester/data is refused.
   """
-  dirpa = Path(os.path.normpath(os.path.abspath(os.fsdecode(path))))
-  if is__test and dirpa != dirpa__test_data and dirpa__test_data not in dirpa.parents:
-    raise PlaceError(f"{dirpa} is outside the test data, {dirpa__test_data}; a test refers to nothing outside it")
+  text = os.fsdecode(path)
+  dirpa = Path(os.path.normpath(os.path.abspath(text)))
+  if not is__test: return dirpa
+  if os.path.isabs(text) and not is__in_test_data(dirpa):
+    dirpa = Path(os.path.normpath(str(dirpa__test_data) + text))
+  if not is__in_test_data(dirpa):
+    raise PlaceError(f"{text} is outside the test data, {dirpa__test_data}; a test refers to nothing outside it")
   return dirpa
+
+def text__display(path):
+  """A system path as a person reads it: in a test, from the test's /."""
+  dirpa = Path(os.path.normpath(os.fsdecode(path)))
+  if is__test and is__in_test_data(dirpa):
+    return "/" + str(dirpa.relative_to(dirpa__test_data)) if dirpa != dirpa__test_data else "/"
+  return str(dirpa)
 
 def is__inside(path ,dirpa):
   """Whether path, already absolute, is a direct entry of the directory dirpa."""
@@ -136,21 +154,21 @@ def storage_and_tree(path):
   """
   dirpa = absolute(path)
   if dirpa__mount not in dirpa.parents:
-    raise PlaceError(f"{dirpa} is not on a storage: a storage named <name> is mounted at {dirpa__mount}/<name>")
+    raise PlaceError(f"{text__display(dirpa)} is not on a storage: a storage named <name> is mounted at"
+                     f" {text__display(dirpa__mount)}/<name>")
   part = dirpa.relative_to(dirpa__mount).parts
   return part[0] ,os.fsencode("/".join(part[1:]))
 
 def storage__name_of(text):
   """
   The name of a storage given as its name, such as Eagle, or as its root,
-  such as /mnt/Jizo/Eagle; in a test, data/mnt/faux_accumulator, from the tester
-  directory, is a root.
+  such as /mnt/Jizo/Eagle; in a test /mnt/Jizo/faux_accumulator is a root.
   """
   text = os.fsdecode(text)
   if "/" in text:
     name ,tree = storage_and_tree(text)
     if tree:
-      raise PlaceError(f"{text} is not a storage's root; give {dirpa__mount / name}")
+      raise PlaceError(f"{text} is not a storage's root; give {text__display(dirpa__mount / name)}")
     return name
   problem = name__problem(text)
   if problem: raise PlaceError(problem)
@@ -165,8 +183,8 @@ def path__system(name ,tree):
   return str(dirpa__mount / name / os.fsdecode(tree)) if tree else str(dirpa__mount / name)
 
 def path__display(name ,tree):
-  """The same path as text for a person to read: bytes that are not UTF-8 show as \\xNN."""
-  return str(dirpa__mount / name) + ("/" + bytes__text(tree) if tree else "")
+  """The same path as text for a person to read: bytes that are not UTF-8 show as \\xNN; in a test, from the test's /."""
+  return text__display(dirpa__mount / name) + ("/" + bytes__text(tree) if tree else "")
 
 def fpa__node(name ,path):
   """

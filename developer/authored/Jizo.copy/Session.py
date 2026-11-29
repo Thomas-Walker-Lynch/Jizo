@@ -21,10 +21,8 @@ import os
 
 import Place
 import Storage
-import Result
-import Characterization
-import Walk
-import Redundant
+import Variable
+import Operation
 import Mount
 from Database import Database ,DatabaseError
 
@@ -33,9 +31,8 @@ class SessionError(Exception):
   pass
 
 # the errors an FI function reports as one line
-LIST__ERROR = (SessionError ,Place.PlaceError ,Storage.StorageError ,Result.ResultError
-               ,Characterization.CharacterizationError ,Walk.WalkError ,Redundant.RedundantError
-               ,DatabaseError ,Mount.MountError ,OSError ,TypeError ,ValueError)
+LIST__ERROR = (SessionError ,Place.PlaceError ,Storage.StorageError ,Variable.VariableError
+               ,Operation.OperationError ,DatabaseError ,Mount.MountError ,OSError ,TypeError ,ValueError)
 
 db = None
 storage = None

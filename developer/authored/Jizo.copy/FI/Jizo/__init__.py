@@ -3,14 +3,14 @@
 Jizo - an archive management utility: the files of a source that are
 already in the accumulator. ['Jizo'] in the shell's symbol table tree.
 
-  Storage   mounting and unmounting storages; the accumulator; the homes
-  Walk      walking a tree, and the characterizing functions
-  Result    the redundant file list, and working with results by name
-  Table     printing Jizo's tables of the session database
+  Operation  declare, and the functions that append to variables: ls, make__list__same_length
+  Variable   printing, carrying on and deleting variables
+  Storage    mounting and unmounting test storages; the accumulator; the homes
+  Table      printing Jizo's tables of the session database
 
-Results are given by name: walk, redundant and the rest take the name of
-the result they make or work on, and keep everything in the session
-database, so an interrupted result is carried on with resume(<name>).
+Everything is kept in the session database, in variables given by name: an
+operation is given variables by name, and paths, and appends to its output
+variable; it returns nothing.
 """
 
 import os as _os

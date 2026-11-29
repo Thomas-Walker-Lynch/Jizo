@@ -1,7 +1,7 @@
 # -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
 """
 Table - Jizo's tables of the session database, ['Jizo' ,'Table'], named
-without their Jizo__ prefix: Table.print('result') prints Jizo__result. A
+without their Jizo__ prefix: Table.print('variable') prints Jizo__variable. A
 path shows as text, its bytes that are not UTF-8 as \\xNN; a sha256 in hex.
 """
 
@@ -16,7 +16,7 @@ _TABLE__COUNT = 50
 
 @_reported
 def print(table ,count=_TABLE__COUNT):
-  """Print Jizo's table, such as 'result', its first count rows, all when count is None."""
+  """Print Jizo's table, such as 'variable', its first count rows, all when count is None."""
   Shell·Session.table__print(Session.db__required().connection ,"Jizo__" + table ,count ,Database.cell__text)
 
 @_reported

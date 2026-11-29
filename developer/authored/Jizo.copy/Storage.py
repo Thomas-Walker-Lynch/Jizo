@@ -27,8 +27,8 @@ def sight(db ,name):
   if problem: raise StorageError(problem)
   dirpa__root = Place.dirpa__storage(name)
   if not Place.is__mounted(dirpa__root):
-    command = f"mount test {name}" if Place.is__test else f"mount {name}"
-    raise StorageError(f"no storage is mounted at {dirpa__root}; mount it with: {command}")
+    command = f"mount test {name}" if Place.is__test else f"under root, /usr/local/lib/Jizo/mount {name} for <account>"
+    raise StorageError(f"no storage is mounted at {Place.text__display(dirpa__root)}; mount it with: {command}")
   uuid = Place.file_system__uuid(dirpa__root)
   r = db.row("SELECT * FROM Jizo__storage WHERE name = ?" ,(name,))
   db.begin()
@@ -39,7 +39,7 @@ def sight(db ,name):
     id = r["id"]
     if r["file_system__uuid"] and uuid and r["file_system__uuid"] != uuid:
       db.rollback()
-      raise StorageError(f"the file system at {dirpa__root} has uuid {uuid}, but the storage {name} this database"
+      raise StorageError(f"the file system at {Place.text__display(dirpa__root)} has uuid {uuid}, but the storage {name} this database"
                          f" knows has uuid {r['file_system__uuid']}; it is another drive under the same name")
     db.execute("UPDATE Jizo__storage SET last_seen = ? ,file_system__uuid = COALESCE(file_system__uuid ,?) WHERE id = ?"
                ,(now() ,uuid ,id))

@@ -85,7 +85,7 @@ def storage__mount(storage ,read_only ,account_name ,log ,preview):
     if problem: raise MountError(problem)
     if Place.is__test:
       if preview:
-        log.line("mounted" ,f"{name} at {dirpa__view}" ,Kernel.option__text("faux device" ,read_only ,None)); return
+        log.line("mounted" ,f"{name} at {Place.text__display(dirpa__view)}" ,Kernel.option__text("faux device" ,read_only ,None)); return
       option = Kernel.faux__mount(Place.path__device(name) ,dirpa__view ,read_only)
     else:
       if account_name is None:
@@ -93,11 +93,11 @@ def storage__mount(storage ,read_only ,account_name ,log ,preview):
       if preview:
         Kernel.account(account_name)
         _ ,type = Kernel.device__check(name)
-        log.line("mounted" ,f"{name} at {dirpa__view}" ,Kernel.option__text(type ,read_only ,account_name)); return
+        log.line("mounted" ,f"{name} at {Place.text__display(dirpa__view)}" ,Kernel.option__text(type ,read_only ,account_name)); return
       _ ,option = Kernel.storage__mount(name ,read_only ,account_name)
   except (Place.PlaceError ,MountError ,Kernel.KernelError ,OSError) as error:
     log.error(str(storage) ,str(error)); return
-  log.line("mounted" ,f"{name} at {dirpa__view}" ,option)
+  log.line("mounted" ,f"{name} at {Place.text__display(dirpa__view)}" ,option)
 
 def storage__unmount(storage ,log ,preview):
   """Unmount the storage, given by name or by its mount point."""
@@ -110,10 +110,10 @@ def storage__unmount(storage ,log ,preview):
       if Place.is__test: Kernel.faux__unmount(dirpa__view)
       else: Kernel.storage__unmount(name)
     elif not Kernel.is__mount_point(dirpa__view):
-      raise MountError(f"nothing is mounted at {dirpa__view}")
+      raise MountError(f"nothing is mounted at {Place.text__display(dirpa__view)}")
   except (Place.PlaceError ,MountError ,Kernel.KernelError ,OSError) as error:
     log.error(str(storage) ,str(error)); return
-  log.line("unmounted" ,f"{name} at {dirpa__view}")
+  log.line("unmounted" ,f"{name} at {Place.text__display(dirpa__view)}")
 
 def list__storage():
   """
@@ -128,7 +128,8 @@ def list__storage():
     if not point.startswith(prefix) or "/" in point[len(prefix):]: continue
     if source in by_point:
       device ,type__backing = by_point[source]
-      found.append((point ,device ,f"{type__backing}, shown by bindfs"))
+      found.append((Place.text__display(point) ,device ,f"{type__backing}, shown by bindfs"))
     else:
-      found.append((point ,source ,"faux device, shown by bindfs" if Place.is__test else type))
+      found.append((Place.text__display(point) ,Place.text__display(source) if Place.is__test else source
+                    ,"faux device, shown by bindfs" if Place.is__test else type))
   return found

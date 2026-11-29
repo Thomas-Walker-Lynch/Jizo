@@ -1,0 +1,99 @@
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+Operation·Special - the files a storage's format keeps that are not archive
+data, as lists to give ls as its exclude.
+
+ls_<descriptor>_special(root ,name) appends to the variable name a member
+for each node the format <descriptor> keeps on the storage whose root is
+root: a directory or a file. Given to ls as exclude, a directory is not
+entered and a file is not listed.
+
+  ls_Jizo_special         Jizo's own data: home/Jizo_archive-tool_data, the
+                          session, whose database changes while it is read
+  ls_AccountTree_special  what Account-Tree keeps in home/Account-Tree other
+                          than account-data, which holds the homes
+
+A format is added with one function, giving the nodes it keeps on a storage
+as paths relative to the storage's root, and one entry in MAP__SPECIAL; the
+framework is the same for every one. A node missing from the storage is not
+appended.
+
+It reads no file, and is done in one transaction: an interruption leaves
+nothing appended, and resuming it does the whole of it again.
+"""
+
+import os
+
+import Place
+import Storage
+import Variable
+import Operation
+from Log import Log
+
+
+# --------------------------------------------------------------------------------
+# the formats: each gives the paths, relative to the storage's root, of the nodes it keeps
+
+def list__Jizo(fpa__root):
+  return [os.fsencode(Place.DIRR__JIZO_DATA)]
+
+def list__AccountTree(fpa__root):
+  "every entry of home/Account-Tree but account-data"
+  dirr = os.fsencode(Place.DIRR__ACCOUNT_TREE)
+  try:
+    list__name = sorted(os.listdir(fpa__root + b"/" + dirr))
+  except FileNotFoundError:
+    return []
+  return [dirr + b"/" + n for n in list__name if n != os.fsencode(Place.DIRR__ACCOUNT_DATA.name)]
+
+MAP__SPECIAL = {
+  "ls_Jizo_special": list__Jizo
+  ,"ls_AccountTree_special": list__AccountTree
+}
+
+
+# --------------------------------------------------------------------------------
+# the framework
+
+def make(db ,function ,root ,name):
+  """Record the call of the special list function, appending to the variable name, then run it."""
+  if function not in MAP__SPECIAL:
+    raise Operation.OperationError(f"no special list is named {function}")
+  id__variable = Variable.id__of(db ,name)
+  name__storage = Place.storage__name_of(root)
+  Storage.sight(db ,name__storage)
+  db.begin()
+  id = Operation.start(db ,function ,id__variable
+                       ,[os.fsencode(Place.text__display(Place.dirpa__storage(name__storage))) ,name])
+  db.commit()
+  run(db ,id)
+
+def run(db ,id):
+  """Carry out the operation id, from the start: what it had appended, uncommitted, is gone."""
+  function = db.value("SELECT function FROM Jizo__operation WHERE id = ?" ,(id,))
+  root ,name = Operation.list__argument(db ,id)
+  id__variable = Variable.id__of(db ,name)
+  name__storage = Place.storage__name_of(root)
+  storage = Storage.sight(db ,name__storage)
+  fpa__root = os.fsencode(Place.dirpa__storage(name__storage))
+  log = Log(f"{function}  {Place.path__display(name__storage ,b'')}  into {name}")
+  db.begin()
+  try:
+    member = Operation.member__next(db ,id__variable)
+    for path in MAP__SPECIAL[function](fpa__root):
+      if not os.path.lexists(fpa__root + b"/" + path):
+        continue
+      db.execute("INSERT OR IGNORE INTO Jizo__node(storage ,path) VALUES(? ,?)" ,(storage ,path))
+      node = db.value("SELECT id FROM Jizo__node WHERE storage = ? AND path = ?" ,(storage ,path))
+      Operation.member__append(db ,id__variable ,member ,[node] ,id)
+      member += 1
+      log.line("appended" ,Place.path__display(name__storage ,path))
+    Operation.complete(db ,id)
+    db.commit()
+  except KeyboardInterrupt:
+    db.rollback()
+    log.line("interrupted" ,f"{function} into {name}" ,f"nothing appended; carry it on with Variable.resume({name!r})")
+  except BaseException:
+    db.rollback()
+    raise
+  log.summary()

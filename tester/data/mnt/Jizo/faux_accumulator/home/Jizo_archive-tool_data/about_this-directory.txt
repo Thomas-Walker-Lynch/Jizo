@@ -1,0 +1,9 @@
+This directory holds the data of Jizo, an archive management utility. It is
+a shell session: session.sqlite3, its database, records what Jizo found on
+the storages it has listed and what it concluded about them.
+
+It is not a home directory, and no account has this name. It is in home/
+because on an Account-Tree storage home/ is the btrfs subvolume that holds
+the account homes, and the database describes the files in those homes. A
+rollback of the subvolume then rolls the database back with them, so the
+two stay in step.

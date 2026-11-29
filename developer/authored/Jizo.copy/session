@@ -15,11 +15,11 @@ Usage: session [preview] [test] make <storage dirp>
 
   help | -h | --help    print this message (also printed when given no arguments)
   make <storage dirp>   make the session on the storage mounted at <storage dirp>,
-                        such as /mnt/Jizo/Eagle; in a test, such as data/mnt/faux_accumulator
-  reset <storage dirp>  empty the session's database, deleting every result, and make
+                        such as /mnt/Jizo/Eagle; in a test, such as /mnt/Jizo/faux_accumulator
+  reset <storage dirp>  empty the session's database, deleting every variable, and make
                         Jizo's tables again
   preview               print the log of what would be done, change nothing
-  test                  a session on a test storage, in tester/data/mnt; the session is
+  test                  a session on a test storage, in tester/data/mnt/Jizo; the session is
                         recorded as a test, and a path outside tester/data is refused
 """
 
@@ -40,19 +40,19 @@ def session__make(name ,is__test ,command ,preview):
   """Make, or reset, the Jizo session on the storage named name. Returns 1 when an error was logged, otherwise 0."""
   dirpa__root = Place.dirpa__storage(name)
   dirpa = Place.dirpa__Jizo_data(dirpa__root)
-  log = Log(f"session {command}  {dirpa__root}" + ("  (test)" if is__test else "") ,preview)
+  log = Log(f"session {command}  {Place.text__display(dirpa__root)}" + ("  (test)" if is__test else "") ,preview)
   if not Place.is__mounted(dirpa__root):
-    log.error(str(dirpa__root) ,"no storage is mounted here; mount it first")
+    log.error(Place.text__display(dirpa__root) ,"no storage is mounted here; mount it first")
     return log.summary()
   if not Place.is__Account_Tree_storage(dirpa__root):
-    log.error(str(dirpa__root) ,f"not an Account-Tree storage: it has no {Place.DIRR__ACCOUNT_DATA}")
+    log.error(Place.text__display(dirpa__root) ,f"not an Account-Tree storage: it has no {Place.DIRR__ACCOUNT_DATA}")
     return log.summary()
   if command == "make":
     SS.make(str(dirpa) ,log ,preview)
     fpa__about = dirpa / Place.FILEN__ABOUT
     if not log.count_of__error and not fpa__about.exists():
       if not preview: fpa__about.write_text(Place.TEXT__ABOUT ,encoding="utf-8")
-      log.line("wrote" ,str(fpa__about) ,"what this directory is, and why it is in home")
+      log.line("wrote" ,Place.text__display(fpa__about) ,"what this directory is, and why it is in home")
   else:
     SS.reset(str(dirpa) ,log ,preview)
   if log.count_of__error:
@@ -66,8 +66,11 @@ def session__make(name ,is__test ,command ,preview):
   log.line("made" ,"Jizo's tables" ,f"accumulator {name}" + (", a test session" if is__test else ""))
   code = log.summary()
   if not preview:
-    print(f"session: {dirpa}")
-    print(f"start the shell on it with: shell {dirpa} FI Jizo")
+    # the shell is a general tool and knows nothing of a test's /, so it is given a system path:
+    # relative to the working directory when the session is below it
+    dirp__shell = os.path.relpath(dirpa) if str(dirpa).startswith(os.getcwd() + "/") else str(dirpa)
+    print(f"session: {Place.text__display(dirpa)}")
+    print(f"start the shell on it with: shell {dirp__shell} FI Jizo")
   return code
 
 

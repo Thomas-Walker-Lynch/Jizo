@@ -18,8 +18,8 @@ chown and chmod are refused, so it never changes who owns a file on the
 storage. The unmount command undoes it.
 
 A test refers to no real device. Under the tester's own account, not root,
-mount test shows the faux device tester/data/device/<name> at
-tester/data/mnt/<name>, with the same options.
+mount test shows the faux device /dev/mapper/<name> at /mnt/Jizo/<name>,
+with the same options, both in tester/data, which a test takes as its /.
 
 Usage: mount <storage> for <account> [read-only]
        mount [preview] [test] <storage> [for <account>] [read-only]
@@ -30,7 +30,7 @@ Usage: mount <storage> for <account> [read-only]
                        such as /mnt/Jizo/Raisinette; in a test, such as faux_source
   for <account>        the account given the storage; a test takes none
   read-only            mount it read-only
-  list                 list the storages mounted in /mnt/Jizo, or in a test tester/data/mnt
+  list                 list the storages mounted in /mnt/Jizo, in a test under tester/data
   preview              check the request, and mount nothing
   test                 mount a faux device
 """

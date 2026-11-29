@@ -1,0 +1,6 @@
+#!/bin/bash
+faux_device make
+mount test faux_accumulator
+mount test faux_source read-only
+session test make /mnt/Jizo/faux_accumulator
+

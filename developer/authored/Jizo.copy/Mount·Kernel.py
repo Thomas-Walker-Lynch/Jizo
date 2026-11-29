@@ -32,8 +32,8 @@ Root works here only in directories root alone can change, /run/Jizo and
 /mnt/Jizo, and checks that each is so before using it.
 
 A test mounts a faux device, a directory in the tester's data, without
-root: the tester's own account runs bindfs, from tester/data/device/<name>
-to tester/data/mnt/<name>, with the view's options. The account owns the
+root: the tester's own account runs bindfs, from tester/data/dev/mapper/<name>
+to tester/data/mnt/Jizo/<name>, with the view's options. The account owns the
 files already, so the view need not give them to it; FUSE lets an account
 mount a directory it owns on a mount point it owns, and only that account
 sees the mount. A test is not made under root on purpose. Root serving a

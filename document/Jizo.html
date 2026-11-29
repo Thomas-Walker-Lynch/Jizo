@@ -33,17 +33,17 @@
       <h1>About this document</h1>
 
       <p>
-        This document is both the design specification of Jizo and the manual for the person using it. The manual comes first: what Jizo does, the commands, a first session, the shell, and a reference for each function. The design follows. Jizo is used through the shell, a general tool that ships with Jizo for now; the shell is described here too, as far as Jizo needs it.
+        This document is both the design specification of Jizo and the manual for the person using it. The manual comes first: what Jizo does, the commands, a first session, the shell, and a reference for each function. The design follows.
       </p>
 
       <h1>Purpose</h1>
 
       <p>
-        Over the years the same files have been copied onto many drives and discs. Jizo finds the files on an old archive that are already in the current one, so they can be removed from the old archive, leaving only what is unique there to be integrated.
+        Over the years the same files have been copied onto many hard drives and DVIDs. Jizo is a tool for accumulating a structured set of files while annotating the operations and keeping a record of the meta data for each.
       </p>
 
       <p>
-        The current archive is the <RT·term>accumulator</RT·term>: the storage that holds the most recent data, such as Eagle. An old archive being cleared is a <RT·term>source</RT·term>, such as Raisinette. Jizo walks both, compares lengths and then sha256 digests, and produces the <RT·term>structured redundant file list</RT·term>: each source file whose content is already in the accumulator, with a file in the accumulator that holds it. Removing the listed files is the next step, and is not yet written.
+        The archive of distinct files is called the <RT·term>accumulator</RT·term>. The annotation database is held with the accumulator.  The accumulator can be the storage of the Account-Tree project. Files come from <RT·term>sources</RT·term>
       </p>
 
       <h1>Term</h1>
