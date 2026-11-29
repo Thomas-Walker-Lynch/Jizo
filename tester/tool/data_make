@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 faux_device make
 mount test faux_accumulator
 mount test faux_source read-only
