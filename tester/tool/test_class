@@ -1,0 +1,220 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_class
+
+Test make__class__length and make__class__sha256 on fresh faux devices,
+then delete the test data. It runs in the tester role, under the tester's
+account.
+
+  1  each storage is listed, leaving out a special list made by appending
+     Jizo's data, Account-Tree's files, the git projects, and the makefile
+     groups ls_group finds
+  2  the length classes: 1048576, big.bin with big-copy.bin; and 6, the
+     accumulator's a.txt, b.txt and c.txt with the source's a-copy.txt,
+     d.txt and n\\xe4me.txt; no empty file, largest first
+  3  the digest classes: big.bin with big-copy.bin, a.txt with a-copy.txt,
+     b.txt with n\\xe4me.txt; c.txt and d.txt, of the same length and other
+     content, in none
+  4  made again, every digest is kept from before, and none is read
+  5  each storage listed again, the git projects left in, so its length
+     classes hold the projects' files, .git's among them; make__class__exclude
+     given the git project lists, and the makefile groups, takes them out,
+     and leaves the classes of step 2
+  6  a.txt changed, with its length kept, made again: a.txt alone is read,
+     and its class is gone
+
+It checks the session database itself, not only what the shell prints.
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_class run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,re ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+
+SHELL__CLASS = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_special_accumulator" ,"path" ,"Jizo's data, Account-Tree's files and the git projects on the accumulator")
+ls_Jizo_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
+ls_AccountTree_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
+ls_git_project("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
+declare("list_group_accumulator" ,"equivalence_class" ,"the groups on the accumulator, by type")
+ls_group("/mnt/Jizo/faux_accumulator" ,"list_group_accumulator")
+make__list__group("list_group_accumulator" ,"makefile" ,"list_special_accumulator")
+declare("list_special_source" ,"path" ,"Jizo's data, the git projects and the makefile groups on the source")
+ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special_source")
+ls_git_project("/mnt/Jizo/faux_source" ,"list_special_source")
+declare("list_group_source" ,"equivalence_class" ,"the groups on the source, by type")
+ls_group("/mnt/Jizo/faux_source" ,"list_group_source")
+make__list__group("list_group_source" ,"makefile" ,"list_special_source")
+declare("list_file-metadata_accumulator" ,"ls_l" ,"every file on the accumulator, but its special files")
+ls("/mnt/Jizo/faux_accumulator" ,"list_file-metadata_accumulator" ,exclude="list_special_accumulator")
+declare("list_file-metadata_source" ,"ls_l" ,"every file on the source, but its special files")
+ls("/mnt/Jizo/faux_source" ,"list_file-metadata_source" ,exclude="list_special_source")
+declare("list_class_length" ,["equivalence_class" ,"ls_l"] ,"accumulator and source files of each length they share")
+make__class__length("list_file-metadata_accumulator" ,"list_file-metadata_source" ,"list_class_length")
+declare("list_class_sha256" ,"equivalence_class" ,"accumulator and source files of each content they share")
+make__class__sha256("list_class_length" ,"list_class_sha256")
+declare("list_class_sha256_again" ,"equivalence_class" ,"the same, made again")
+make__class__sha256("list_class_length" ,"list_class_sha256_again")
+Jizo.Variable.print("list_class_length")
+Jizo.Variable.print("list_class_sha256")
+"""
+
+SHELL__EXCLUDE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_special-not-git_accumulator" ,"path" ,"Jizo's data and Account-Tree's files on the accumulator")
+ls_Jizo_special("/mnt/Jizo/faux_accumulator" ,"list_special-not-git_accumulator")
+ls_AccountTree_special("/mnt/Jizo/faux_accumulator" ,"list_special-not-git_accumulator")
+declare("list_special-not-git_source" ,"path" ,"Jizo's data on the source")
+ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special-not-git_source")
+declare("list_file-metadata-with-git_accumulator" ,"ls_l" ,"every file on the accumulator, git projects' among them")
+ls("/mnt/Jizo/faux_accumulator" ,"list_file-metadata-with-git_accumulator" ,exclude="list_special-not-git_accumulator")
+declare("list_file-metadata-with-git_source" ,"ls_l" ,"every file on the source, git projects' among them")
+ls("/mnt/Jizo/faux_source" ,"list_file-metadata-with-git_source" ,exclude="list_special-not-git_source")
+declare("list_class_length-with-git" ,"equivalence_class" ,"length classes, git projects' files among them")
+make__class__length("list_file-metadata-with-git_accumulator" ,"list_file-metadata-with-git_source" ,"list_class_length-with-git")
+declare("list_git-project_accumulator" ,"path" ,"the git projects on the accumulator")
+ls_git_project("/mnt/Jizo/faux_accumulator" ,"list_git-project_accumulator")
+declare("list_git-project_source" ,"path" ,"the git projects on the source")
+ls_git_project("/mnt/Jizo/faux_source" ,"list_git-project_source")
+declare("list_makefile_accumulator" ,"path" ,"the makefile groups on the accumulator")
+make__list__group("list_group_accumulator" ,"makefile" ,"list_makefile_accumulator")
+declare("list_makefile_source" ,"path" ,"the makefile groups on the source")
+make__list__group("list_group_source" ,"makefile" ,"list_makefile_source")
+declare("list_class_length-no-git" ,"equivalence_class" ,"the length classes, the git projects' and makefile groups' files taken out")
+make__class__exclude("list_class_length-with-git" ,["list_git-project_accumulator" ,"list_git-project_source" ,"list_makefile_accumulator" ,"list_makefile_source"] ,"list_class_length-no-git")
+"""
+
+SHELL__CHANGED = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_class_sha256_changed" ,"equivalence_class" ,"the same, made after a.txt changed")
+make__class__sha256("list_class_length" ,"list_class_sha256_changed")
+"""
+
+
+def tally(said ,text):
+  "the counts the shell's summaries give for text, in order"
+  return [int(n) for n in re.findall(rf"^ +(\d+)  {re.escape(text)}$" ,said ,re.M)]
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  home = data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Account-Tree" / "account-data"
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  def classes(name):
+    "the classes of the variable, as (accumulator part ,source part), each a set of paths relative to its storage's root"
+    connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+    found = {}
+    for member ,part ,path in connection.execute(
+        "SELECT e.member ,e.part ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
+        " JOIN Jizo__variable v ON v.id = e.variable WHERE v.name = ? ORDER BY e.member ,e.position" ,(name,)):
+      found.setdefault(member ,(set() ,set()))[part].add(bytes(path).decode("utf-8" ,"backslashreplace").rsplit("/" ,1)[-1])
+    connection.close()
+    return [found[m] for m in sorted(found)]
+
+  print("test_class")
+  command("data_dealloc" ,"run")
+  command("faux_device" ,"make")
+  command("mount" ,"test" ,"faux_accumulator")
+  command("mount" ,"test" ,"faux_source" ,"read-only")
+  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+
+  print("1 to 4  list, the length classes, the digest classes, and again")
+  said = shell(SHELL__CLASS)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  length = classes("list_class_length")
+  check("two length classes, largest first: 1048576, then 6"
+        ,length == [({"big.bin"} ,{"big-copy.bin"}) ,({"a.txt" ,"b.txt" ,"c.txt"} ,{"a-copy.txt" ,"d.txt" ,"n\\xe4me.txt"})]
+        ,repr(length))
+  sha256 = classes("list_class_sha256")
+  check("three digest classes: big.bin, a.txt and b.txt, each with its copy"
+        ,sorted(sha256 ,key=repr) == sorted([({"big.bin"} ,{"big-copy.bin"}) ,({"a.txt"} ,{"a-copy.txt"})
+                                             ,({"b.txt"} ,{"n\\xe4me.txt"})] ,key=repr) ,repr(sha256))
+  check("made first, eight files are read" ,tally(said ,"files read")[:1] == [8] ,said)
+  check("made again, every digest is kept and none read" ,classes("list_class_sha256_again") == sha256
+        and tally(said ,"digests kept from before") == [8] and len(tally(said ,"files read")) == 1 ,said)
+
+  print("5  the git projects left in, then taken out of the classes")
+  said = shell(SHELL__EXCLUDE)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  with_git = classes("list_class_length-with-git")
+  check("with the projects left in, the classes hold their files" ,len(with_git) > len(length)
+        and any("README" in part for c in with_git for part in c) ,repr(with_git))
+  check("taken out, the classes are those of step 2" ,classes("list_class_length-no-git") == length
+        ,repr(classes("list_class_length-no-git")))
+
+  print("6  a.txt changed, its length kept, and made again")
+  (home / "Thomas·archive" / "photo" / "a.txt").write_bytes(b"alphA\n")
+  said = shell(SHELL__CHANGED)
+  check("a.txt alone is read" ,tally(said ,"files read") == [1] and tally(said ,"digests kept from before") == [7] ,said)
+  changed = classes("list_class_sha256_changed")
+  check("its class is gone; the other two remain"
+        ,sorted(changed ,key=repr) == sorted([({"big.bin"} ,{"big-copy.bin"}) ,({"b.txt"} ,{"n\\xe4me.txt"})] ,key=repr)
+        ,repr(changed))
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_class with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return test()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is deleted whatever happened, so no view is left mounted
+    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

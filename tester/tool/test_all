@@ -1,0 +1,95 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_all
+
+Run every test of the tester role, one after the other, each on fresh faux
+devices, printing each test's own output, then a summary: each test, with
+its checks passed and failed. It runs in the tester role, under the
+tester's account. The exit status is 0 when every test passes, and 1
+otherwise.
+
+The tests, in the order run:
+
+  test_group        ls_group and make__list__group
+  test_class        the length and digest classes, and make__class__exclude
+  test_git_delete   sorting the git projects, and git_project__delete
+  test_file_delete  file__delete and directory__delete_empty
+  test_procedure    the whole procedure for clearing a source storage
+  test_restore      undoing the procedure's deletions, with deletion__restore
+  test_trash        the accumulator's trash, which is no witness
+  test_prefix       older versions: source files that start an accumulator file
+  test_temporary    temporary files, deleted for good
+  test_archive      archives: looked into, thinned of what the accumulator holds, and restored
+  test_expansion    an archive and its expansion on the source
+  test_distribution releases and public clones, confirmed, then deleted for good
+  test_report       Jizo.Report: state, history and reduction
+
+Usage: test_all run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run every test
+"""
+
+import os ,re ,subprocess ,sys
+from pathlib import Path
+
+LIST__TEST = ["test_group" ,"test_class" ,"test_git_delete" ,"test_file_delete" ,"test_procedure" ,"test_restore"
+              ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report"]
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def test__run(name):
+  """Run the test name, printing its output as it comes. Returns (exit status ,passed ,failed)."""
+  process = subprocess.Popen([name ,"run"] ,stdout=subprocess.PIPE ,stderr=subprocess.STDOUT ,text=True
+                             ,cwd=dirpa__tester())
+  passed = failed = 0
+  for line in process.stdout:
+    print(line ,end="" ,flush=True)
+    found = re.match(r"^summary: (\d+) passed, (\d+) failed$" ,line.strip())
+    if found: passed ,failed = int(found[1]) ,int(found[2])
+  return process.wait() ,passed ,failed
+
+def all__run():
+  dirpa__tester()
+  list__result = []
+  for name in LIST__TEST:
+    list__result.append((name ,*test__run(name)))
+    print()
+  print("test_all summary:")
+  for name ,status ,passed ,failed in list__result:
+    result = "PASS" if status == 0 else "FAIL"
+    print(f"  {result}  {name:<18}{passed:>4} passed {failed:>4} failed" + ("" if status == 0 or failed else f"  (stopped, exit status {status})"))
+  count__fail = sum(1 for r in list__result if r[1] != 0)
+  print(f"{len(list__result) - count__fail} of {len(list__result)} tests passed")
+  return 0 if count__fail == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_all with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return all__run()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+
+if __name__ == "__main__":
+  sys.exit(CLI())

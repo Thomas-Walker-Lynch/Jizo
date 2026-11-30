@@ -3,11 +3,12 @@
 Operation - the record of each operation called, and appending its members.
 
 An operation is a function the person calls with variables, by name, and
-paths, and that appends members to its output variable, the last argument.
-Each call is recorded in Jizo__operation, with its arguments in order in
-Jizo__operation__argument, before any work is done. The members it appends
-are tagged with it, and are part of the variable's value once it is
-complete. So an interrupted operation has appended nothing anyone reads, and
+paths, and that appends members to its output variables, one or more, the
+last of its arguments. Each call is recorded in Jizo__operation, with its
+arguments in order in Jizo__operation__argument and its outputs in
+Jizo__operation__output, before any work is done. The members it appends
+are tagged with it, and are part of a variable's value once it is complete.
+So an interrupted operation has appended nothing anyone reads, and
 everything needed to carry it on is in the session: resume finds the
 operation running on a variable, and runs it again from its record.
 
@@ -17,6 +18,26 @@ gives make, to record and run a call, and run, to carry one on.
   ls                       Operation·ls          list a tree: each file, with its metadata
   ls_<descriptor>_special  Operation·Special     the files a storage's format keeps that are not archive data
   make__list__same_length  Operation·SameLength  each accumulator file, with the source files of its length
+  make__class__length      Operation·Class       equivalence classes of accumulator and source files, by length
+  make__class__sha256      Operation·Class       the same, split by the content's SHA-256 digest
+  make__class__exclude     Operation·Class       the same, with the nodes of other lists, such as git projects, taken out
+  ls_group                 Operation·Group       the groups under a tree, by type: git, hg, makefile
+  make__list__group        Operation·Group       one type's groups, as a list
+  ls_git_project           Operation·Git         the git projects under a tree
+  make__list__git_relation Operation·Git         the source projects subsumed by, related to, or new to the accumulator's
+  git_project__delete      Operation·Git         delete the projects of a subsumed list
+  file__delete             Operation·Delete      delete the source files of digest classes, the accumulator holding their content
+  directory__delete_empty  Operation·Delete      remove the directories the deletions left empty
+  deletion__restore        Operation·Restore     undo deletions, from their records and the accumulator
+  make__class__prefix      Operation·Prefix      source files whose content starts an accumulator file of their name: older versions
+  ls_temporary             Operation·Temporary   the caches, lock files and object files under a tree
+  temporary__delete        Operation·Temporary   delete them, for good
+  ls_archive               Operation·Archive     look into zip and tar files: their members, as files
+  archive__thin            Operation·Archive     delete archives the accumulator holds all of; write again without what it holds
+  make__class__archive_expansion Operation·Expansion  an archive and its expansion on the source: which is redundant
+  ls_distribution          Operation·Distribution  releases, release archives and public clones under a tree
+  make__list__drop         Operation·Distribution  a list without the members at or under given paths: confirming a list
+  distribution__delete     Operation·Distribution  delete the distributions confirmed, for good
 """
 
 import os
@@ -29,18 +50,24 @@ class OperationError(Exception):
   pass
 
 
-def start(db ,function ,id__variable ,list__argument):
+def start(db ,function ,output ,list__argument):
   """
-  Record a call of function appending to the variable id__variable, given
-  list__argument, each a variable's name or a path. Returns its id. The
-  caller commits.
+  Record a call of function appending to output, a variable's id or a list
+  of them, given list__argument, each a variable's name or a path. Returns
+  its id. The caller commits.
   """
-  running = Variable.operation__running(db ,id__variable)
-  if running is not None:
-    name = Variable.name__of(db ,id__variable)
-    raise OperationError(f"an operation is appending to {name} already; carry it on first, with Variable.resume({name!r})")
-  id = db.execute("INSERT INTO Jizo__operation(function ,variable ,state ,started) VALUES(? ,? ,'running' ,?)"
-                  ,(function ,id__variable ,now())).lastrowid
+  list__output = [output] if isinstance(output ,int) else list(output)
+  if len(set(list__output)) != len(list__output):
+    raise OperationError(f"{function} is given the same output variable twice")
+  for id__variable in list__output:
+    running = Variable.operation__running(db ,id__variable)
+    if running is not None:
+      name = Variable.name__of(db ,id__variable)
+      raise OperationError(f"an operation is appending to {name} already; carry it on first, with Variable.resume({name!r})")
+  id = db.execute("INSERT INTO Jizo__operation(function ,state ,started) VALUES(? ,'running' ,?)"
+                  ,(function ,now())).lastrowid
+  db.executemany("INSERT INTO Jizo__operation__output(operation ,position ,variable) VALUES(? ,? ,?)"
+                 ,[(id ,position ,v) for position ,v in enumerate(list__output)])
   for position ,value in enumerate(list__argument):
     db.execute("INSERT INTO Jizo__operation__argument(operation ,position ,value) VALUES(? ,? ,?)"
                ,(id ,position ,value if isinstance(value ,bytes) else os.fsencode(value)))
@@ -70,6 +97,15 @@ def member__append(db ,id__variable ,member ,list__node ,id):
   db.executemany("INSERT INTO Jizo__element(variable ,member ,position ,node ,operation) VALUES(? ,? ,? ,? ,?)"
                  ,[(id__variable ,member ,position ,node ,id) for position ,node in enumerate(list__node)])
 
+def member__append_part(db ,id__variable ,member ,list__part ,id):
+  "append a member in parts: list__part is a list of lists of nodes, part 0 first"
+  row ,position = [] ,0
+  for part ,list__node in enumerate(list__part):
+    for node in list__node:
+      row.append((id__variable ,member ,position ,part ,node ,id))
+      position += 1
+  db.executemany("INSERT INTO Jizo__element(variable ,member ,position ,part ,node ,operation) VALUES(? ,? ,? ,? ,? ,?)" ,row)
+
 def problem__record(db ,id ,storage ,path ,text):
   db.execute("INSERT OR IGNORE INTO Jizo__problem(operation ,storage ,path ,text ,seen) VALUES(? ,? ,? ,? ,?)"
              ,(id ,storage ,path ,text ,now()))
@@ -80,16 +116,27 @@ def problem__record(db ,id ,storage ,path ,text):
 
 def module__of(function):
   import importlib
-  name = {"ls": "Operation·ls" ,"make__list__same_length": "Operation·SameLength"}.get(function)
+  name = {"ls": "Operation·ls" ,"make__list__same_length": "Operation·SameLength"
+          ,"ls_git_project": "Operation·Git" ,"make__list__git_relation": "Operation·Git"
+          ,"git_project__delete": "Operation·Git"
+          ,"make__class__length": "Operation·Class" ,"make__class__sha256": "Operation·Class"
+          ,"make__class__exclude": "Operation·Class"
+          ,"ls_group": "Operation·Group" ,"make__list__group": "Operation·Group"
+          ,"file__delete": "Operation·Delete" ,"directory__delete_empty": "Operation·Delete"
+          ,"deletion__restore": "Operation·Restore" ,"make__class__prefix": "Operation·Prefix"
+          ,"ls_temporary": "Operation·Temporary" ,"temporary__delete": "Operation·Temporary"
+          ,"ls_archive": "Operation·Archive" ,"archive__thin": "Operation·Archive"
+          ,"make__class__archive_expansion": "Operation·Expansion" ,"ls_distribution": "Operation·Distribution"
+          ,"make__list__drop": "Operation·Distribution" ,"distribution__delete": "Operation·Distribution"}.get(function)
   if name is None and function.startswith("ls_") and function.endswith("_special"): name = "Operation·Special"
   if name is None: raise OperationError(f"no operation is named {function}")
   return importlib.import_module(name)
 
 def list__running(db):
-  """(operation id ,function ,variable name) for each operation left running."""
+  """(operation id ,function ,variable name) for each output variable of each operation left running."""
   return [(r["id"] ,r["function"] ,r["name"]) for r in db.execute(
-    "SELECT o.id ,o.function ,v.name FROM Jizo__operation o JOIN Jizo__variable v ON v.id = o.variable"
-    " WHERE o.state = 'running' ORDER BY o.id")]
+    "SELECT o.id ,o.function ,v.name FROM Jizo__operation o JOIN Jizo__operation__output u ON u.operation = o.id"
+    " JOIN Jizo__variable v ON v.id = u.variable WHERE o.state = 'running' ORDER BY o.id ,u.position")]
 
 def resume(db ,name__variable):
   """Carry on the operation left running on the variable name__variable."""

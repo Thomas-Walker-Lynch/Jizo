@@ -17,11 +17,11 @@ _reported = Shell.reported__make(Session.LIST__ERROR)
 
 
 @_reported
-def print(name=None ,count=20):
-  """With no name, one line for each variable; given a name, the variable in depth, with its first count members, all when count is None."""
+def print(name=None ,count=20 ,printer=None):
+  """With no name, one line for each variable; given a name, the variable in depth, with its first count members, all when count is None, by its first printer or the one of its printers named."""
   db = Session.db__required()
   if name is None: _Variable.print__all(db)
-  else: _Variable.print__one(db ,name ,count ,_Operation.describe)
+  else: _Variable.print__one(db ,name ,count ,_Operation.describe ,printer)
 
 @_reported
 def list():

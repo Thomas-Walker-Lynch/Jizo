@@ -23,6 +23,8 @@ import Place
 import Storage
 import Variable
 import Operation
+import Printer
+import Digest
 import Mount
 from Database import Database ,DatabaseError
 
@@ -31,7 +33,7 @@ class SessionError(Exception):
   pass
 
 # the errors an FI function reports as one line
-LIST__ERROR = (SessionError ,Place.PlaceError ,Storage.StorageError ,Variable.VariableError
+LIST__ERROR = (SessionError ,Place.PlaceError ,Storage.StorageError ,Variable.VariableError ,Printer.PrinterError ,Digest.DigestError
                ,Operation.OperationError ,DatabaseError ,Mount.MountError ,OSError ,TypeError ,ValueError)
 
 db = None
@@ -61,11 +63,16 @@ def init(connection):
   if not d.is__schema():
     raise SessionError("this session has no Jizo tables; a Jizo session is made on the accumulator storage"
                        " with Jizo's session command: session make <storage dirp>")
-  d.check()
   r = d.row("SELECT storage ,is_test FROM Jizo__session")
   if r is None:
     raise SessionError("this session records no accumulator storage; make it again with Jizo's session command")
   Place.root__set(bool(r["is_test"]))
+  try:
+    d.check()
+  except DatabaseError as error:
+    command = f"session {'test ' if r['is_test'] else ''}reset {Place.text__display(Place.dirpa__storage(r['storage']))}"
+    raise SessionError(f"{error}; this empties the session, deleting every variable, and makes Jizo's tables again:"
+                       f" {command}")
   here = dirpa__of(connection)
   expected = os.path.realpath(Place.dirpa__Jizo_data(Place.dirpa__storage(r["storage"])))
   if here != expected:

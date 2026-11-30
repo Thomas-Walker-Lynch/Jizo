@@ -20,7 +20,7 @@ from pathlib import Path
 
 import Place
 
-STANDARD = "3"
+STANDARD = "10"
 COMMIT__SECOND = 2
 FPA__SCHEMA = Path(__file__).resolve().parent / "Database·schema.sql"
 
@@ -81,7 +81,7 @@ class Database:
     version = [r[0] for r in self.connection.execute("SELECT version FROM Jizo__standard")]
     if version != [STANDARD]:
       raise DatabaseError(f"the session's Jizo tables are of standard {', '.join(version) or 'none'}; this code follows"
-                          f" standard {STANDARD}; session reset makes them again, empty")
+                          f" standard {STANDARD}")
 
   # ------------------------------------------------------------------------------
   # statements and commits

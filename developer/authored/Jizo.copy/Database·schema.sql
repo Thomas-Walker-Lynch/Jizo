@@ -1,4 +1,4 @@
--- Database·schema.sql - Jizo's tables in the session database, standard 3
+-- Database·schema.sql - Jizo's tables in the session database, standard 10
 --
 -- Names follow the RT naming rules for an SQL identifier: words of one
 -- component are joined by '_', components by '__'. The session database
@@ -11,11 +11,13 @@
 -- archive can hold names that are not UTF-8.
 --
 -- A variable is named, declared with its documentation, and holds a list:
--- each member of the list is itself a list, of nodes. An operation is a
+-- each member of the list is itself a list, of nodes, in one or more parts:
+-- an equivalence class has two, the accumulator's nodes and the source's. An operation is a
 -- function the person calls: it is given variables by name, and paths, and
--- appends members to its output variable. A member belongs to the operation
--- that appended it, and is part of the variable's value once that operation
--- is complete, so no operation reads another's work half done.
+-- appends members to its output variables, one or more. A member belongs to
+-- the operation that appended it, and is part of the variable's value once
+-- that operation is complete, so no operation reads another's work half
+-- done.
 
 CREATE TABLE Jizo__standard(
   version TEXT NOT NULL
@@ -60,6 +62,27 @@ CREATE TABLE Jizo__file_metadata(
 );
 CREATE INDEX Jizo__file_metadata__length ON Jizo__file_metadata(length);
 
+-- The SHA-256 digest of a regular file's content, 32 bytes, with the length
+-- and modification time (nanoseconds) the file had when it was read. A
+-- digest is used again only while the file still has both.
+CREATE TABLE Jizo__sha256(
+  node INTEGER PRIMARY KEY REFERENCES Jizo__node(id)
+  ,value BLOB NOT NULL
+  ,length INTEGER NOT NULL
+  ,modified INTEGER NOT NULL
+);
+CREATE INDEX Jizo__sha256__value ON Jizo__sha256(value);
+
+-- The SHA-256 digest of the start of a file, length bytes long, as
+-- make__class__prefix read it, with the file's modification time then
+CREATE TABLE Jizo__sha256_prefix(
+  node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,length INTEGER NOT NULL
+  ,value BLOB NOT NULL
+  ,modified INTEGER NOT NULL
+  ,PRIMARY KEY(node ,length)
+) WITHOUT ROWID;
+
 -- A variable: its name, by which operations are given it, and its
 -- documentation, given when it is declared.
 CREATE TABLE Jizo__variable(
@@ -69,17 +92,34 @@ CREATE TABLE Jizo__variable(
   ,declared TEXT NOT NULL
 );
 
--- An operation, each time it is called: the function, the variable it
--- appends to, and its state, 'running' or 'complete'. An operation left
--- 'running' was interrupted; resume carries it on.
+-- The printers a variable is declared with, in order: the first is the one
+-- Variable.print uses when no other is named.
+CREATE TABLE Jizo__variable__printer(
+  variable INTEGER NOT NULL REFERENCES Jizo__variable(id)
+  ,position INTEGER NOT NULL
+  ,printer TEXT NOT NULL
+  ,PRIMARY KEY(variable ,position)
+) WITHOUT ROWID;
+
+-- An operation, each time it is called: the function, and its state,
+-- 'running' or 'complete'. An operation left 'running' was interrupted;
+-- resume carries it on.
 CREATE TABLE Jizo__operation(
   id INTEGER PRIMARY KEY
   ,function TEXT NOT NULL
-  ,variable INTEGER NOT NULL REFERENCES Jizo__variable(id)
   ,state TEXT NOT NULL
   ,started TEXT NOT NULL
   ,finished TEXT
 );
+
+-- The variables an operation appends to, in the order of its arguments.
+CREATE TABLE Jizo__operation__output(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,position INTEGER NOT NULL
+  ,variable INTEGER NOT NULL REFERENCES Jizo__variable(id)
+  ,PRIMARY KEY(operation ,position)
+) WITHOUT ROWID;
+CREATE INDEX Jizo__operation__output__variable ON Jizo__operation__output(variable);
 
 -- An operation's arguments, in order: each a variable's name or a path,
 -- held as the bytes given, since a path can be bytes that are not UTF-8.
@@ -91,17 +131,28 @@ CREATE TABLE Jizo__operation__argument(
 ) WITHOUT ROWID;
 
 -- The value of each variable: member is the member's place in the list,
--- position the node's place in the member, and operation the operation that
--- appended it.
+-- position the node's place in the member, part the part of the member it
+-- is in, from 0, and operation the operation that appended it.
 CREATE TABLE Jizo__element(
   variable INTEGER NOT NULL REFERENCES Jizo__variable(id)
   ,member INTEGER NOT NULL
   ,position INTEGER NOT NULL
+  ,part INTEGER NOT NULL DEFAULT 0
   ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
   ,operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
   ,PRIMARY KEY(variable ,member ,position)
 ) WITHOUT ROWID;
 CREATE INDEX Jizo__element__operation ON Jizo__element(operation ,node);
+
+-- The key of a member that is an equivalence class keyed by a value, not a
+-- node, such as the type of the groups ls_group puts in it.
+CREATE TABLE Jizo__member(
+  variable INTEGER NOT NULL REFERENCES Jizo__variable(id)
+  ,member INTEGER NOT NULL
+  ,key TEXT NOT NULL
+  ,operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,PRIMARY KEY(variable ,member)
+) WITHOUT ROWID;
 
 -- The directories, relative to the storage's root, whose whole subtree a
 -- running ls has finished; an interrupted ls skips them when resumed
@@ -122,3 +173,94 @@ CREATE TABLE Jizo__problem(
   ,seen TEXT NOT NULL
   ,UNIQUE(operation ,storage ,path ,text)
 );
+
+-- What a deletion took, kept so that it can be undone: a row for each node an
+-- operation deleted. kind is 'file', 'directory', 'git', 'git-bare',
+-- 'archive', 'temporary' or 'distribution'. mode and modified, in
+-- nanoseconds, are the node's; length is the bytes its files held, for a file
+-- as ls listed it; and sha256 a file's content's, as make__class__sha256 read
+-- it. The member that recorded the deletion holds the node, then where its
+-- content is kept on the accumulator: the accumulator files of a file's
+-- class, or the accumulator projects holding a git project's commits.
+CREATE TABLE Jizo__deletion(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,kind TEXT NOT NULL
+  ,mode INTEGER NOT NULL
+  ,modified INTEGER NOT NULL
+  ,length INTEGER
+  ,sha256 BLOB
+  ,PRIMARY KEY(operation ,node)
+) WITHOUT ROWID;
+
+-- What of a deleted git project its commits do not hold: each file of its
+-- repository but the objects and the index, with its content, such as its
+-- refs, HEAD, config and reflogs; and each empty directory of the project, a
+-- row with content NULL. path is relative to the project's directory.
+CREATE TABLE Jizo__deletion__git_file(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,path BLOB NOT NULL
+  ,mode INTEGER NOT NULL
+  ,modified INTEGER NOT NULL
+  ,content BLOB
+  ,PRIMARY KEY(operation ,node ,path)
+) WITHOUT ROWID;
+
+-- The modification time each directory holding a deleted node had before
+-- the operation first deleted in it, as a deletion changes it: a restore
+-- sets it back, from the first operation's
+CREATE TABLE Jizo__deletion__holder(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,modified INTEGER NOT NULL
+  ,PRIMARY KEY(operation ,node)
+) WITHOUT ROWID;
+
+-- An archive archive__thin deleted, or wrote again without the members the
+-- accumulator holds: its format, and length__kept, the length of the archive
+-- put in its place, NULL when it was deleted
+CREATE TABLE Jizo__deletion__archive(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,format TEXT NOT NULL
+  ,length__kept INTEGER
+  ,PRIMARY KEY(operation ,node)
+) WITHOUT ROWID;
+
+-- Each member of such an archive, in its place in the archive: what
+-- writing the archive again needs. is__kept, whether it is in the archive
+-- put in place; witness, for a file left out, an accumulator file of its
+-- content. The zip__ columns are zip's, the tar__ columns tar's.
+CREATE TABLE Jizo__deletion__archive_member(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,position INTEGER NOT NULL
+  ,name BLOB NOT NULL
+  ,type TEXT NOT NULL
+  ,mode INTEGER NOT NULL
+  ,modified INTEGER NOT NULL
+  ,length INTEGER NOT NULL
+  ,sha256 BLOB
+  ,is__kept INTEGER NOT NULL
+  ,linkname BLOB
+  ,zip__date_time INTEGER
+  ,zip__external_attr INTEGER
+  ,zip__compression INTEGER
+  ,tar__uid INTEGER
+  ,tar__gid INTEGER
+  ,tar__uname TEXT
+  ,tar__gname TEXT
+  ,tar__type BLOB
+  ,witness INTEGER REFERENCES Jizo__node(id)
+  ,PRIMARY KEY(operation ,node ,position)
+) WITHOUT ROWID;
+
+-- Each deletion undone: the restoring operation, and the deleting one and
+-- the node, so a deletion is restored once
+CREATE TABLE Jizo__deletion__restored(
+  operation__deletion INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,PRIMARY KEY(operation__deletion ,node)
+) WITHOUT ROWID;

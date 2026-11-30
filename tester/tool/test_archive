@@ -1,0 +1,149 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_archive
+
+Test ls_archive and archive__thin, and the restore of what they deleted, on
+fresh faux devices with files of this test's own added, then delete the test
+data. It runs the procedure of test_procedure. It runs in the tester role,
+under the tester's account.
+
+Added to the accumulator: Thomas·archive/docs/report.txt and notes.txt; and
+Thomas·archive/zips/copy.zip. Added to the source, in old/zip:
+
+  all-dup.zip    docs/, docs/report.txt and docs/notes.txt, all on the
+                 accumulator
+  mixed.tar.gz   docs/, docs/report.txt, on the accumulator, docs/unique.txt,
+                 not, and docs/link, a symbolic link to report.txt
+  unique.zip     only.txt, not on the accumulator
+  copy.zip       the same bytes as the accumulator's copy.zip
+  report.docx    a zip inside, holding report.txt: a document, not an
+                 archive
+
+  1  ls_archive looks into all-dup.zip, mixed.tar.gz and unique.zip; not
+     copy.zip, a duplicate whole, nor report.docx
+  2  the preview would delete all-dup.zip and thin mixed.tar.gz
+  3  all-dup.zip is deleted; mixed.tar.gz holds docs/, docs/unique.txt and
+     docs/link, and not docs/report.txt, and has its modification time;
+     unique.zip and report.docx are as they were; copy.zip is deleted whole
+     by file__delete
+  4  the restore writes all-dup.zip and mixed.tar.gz again whole: the same
+     members, with the same names, types, modes, times, links and content
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_archive run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import hashlib ,io ,os ,sys ,tarfile ,zipfile
+import Test
+
+HOME = "home/Account-Tree/account-data/Thomas·archive"
+REPORT ,NOTES ,UNIQUE ,ONLY = b"the report, final\n" ,b"some notes on it\n" ,b"only in the tar\n" ,b"unique in the zip\n"
+DATE_TIME = (2010 ,6 ,15 ,12 ,30 ,0)
+
+
+def zip__make(path ,list__member):
+  path.parent.mkdir(parents=True ,exist_ok=True)
+  with zipfile.ZipFile(path ,"w" ,zipfile.ZIP_DEFLATED) as z:
+    for name ,content in list__member:
+      info = zipfile.ZipInfo(name ,date_time=DATE_TIME)
+      info.external_attr = ((0o40755 if name.endswith("/") else 0o100644) << 16) | (0x10 if name.endswith("/") else 0)
+      info.compress_type = zipfile.ZIP_DEFLATED
+      z.writestr(info ,content)
+
+def tar__make(path):
+  path.parent.mkdir(parents=True ,exist_ok=True)
+  with tarfile.open(path ,"w:gz") as t:
+    for name ,type ,content in (("docs" ,tarfile.DIRTYPE ,None) ,("docs/report.txt" ,tarfile.REGTYPE ,REPORT)
+                                ,("docs/unique.txt" ,tarfile.REGTYPE ,UNIQUE) ,("docs/link" ,tarfile.SYMTYPE ,None)):
+      ti = tarfile.TarInfo(name)
+      ti.type ,ti.mtime ,ti.mode = type ,1276605000 ,0o755 if type == tarfile.DIRTYPE else 0o640
+      ti.uname = ti.gname = "thomas"
+      if type == tarfile.SYMTYPE: ti.linkname = "report.txt"
+      if content is not None:
+        ti.size = len(content)
+        t.addfile(ti ,io.BytesIO(content))
+      else:
+        t.addfile(ti)
+
+def listing(path):
+  "each member: (name ,type ,mode ,time ,link ,content's digest)"
+  found = []
+  if path.name.endswith(".zip"):
+    with zipfile.ZipFile(path) as z:
+      for info in z.infolist():
+        found.append((info.filename ,info.is_dir() ,info.external_attr >> 16 ,info.date_time ,None
+                      ,hashlib.sha256(z.read(info)).hexdigest()))
+  else:
+    with tarfile.open(path) as t:
+      for ti in t.getmembers():
+        found.append((ti.name ,ti.type ,ti.mode ,ti.mtime ,ti.linkname
+                      ,hashlib.sha256(t.extractfile(ti).read()).hexdigest() if ti.isreg() else None))
+  return found
+
+def fixture(device):
+  accumulator ,source = device / "faux_accumulator" ,device / "faux_source"
+  Test.file__write(accumulator / HOME / "docs" / "report.txt" ,REPORT)
+  Test.file__write(accumulator / HOME / "docs" / "notes.txt" ,NOTES)
+  zip__make(accumulator / HOME / "zips" / "copy.zip" ,[("a/" ,b"") ,("a/x.txt" ,b"x in the copied zip\n")])
+  zips = source / "old" / "zip"
+  zip__make(zips / "all-dup.zip" ,[("docs/" ,b"") ,("docs/report.txt" ,REPORT) ,("docs/notes.txt" ,NOTES)])
+  tar__make(zips / "mixed.tar.gz")
+  zip__make(zips / "unique.zip" ,[("only.txt" ,ONLY)])
+  Test.file__write(zips / "copy.zip" ,(accumulator / HOME / "zips" / "copy.zip").read_bytes())
+  zip__make(zips / "report.docx" ,[("word/report.txt" ,REPORT)])
+
+SHELL__RESTORE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_restored" ,"path" ,"the source nodes restored")
+deletion__restore(["list_directory_deleted" ,"list_archive_deleted"] ,"list_restored")
+"""
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  zips = data / "mnt" / "Jizo" / "faux_source" / "old" / "zip"
+  module = Test.procedure()
+  check = Test.Check()
+  print("test_archive")
+  Test.setup(fixture)
+  before = {n: listing(zips / n) for n in ("all-dup.zip" ,"mixed.tar.gz" ,"unique.zip")}
+  byte__before = {n: (zips / n).read_bytes() for n in ("unique.zip" ,"report.docx")}
+  time__mixed = os.lstat(zips / "mixed.tar.gz").st_mtime_ns
+
+  said = Test.shell(module.SHELL__LOOK)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  looked = sorted(m[0][0][1] for m in Test.members("list_archive_source"))
+  check("1  ls_archive looks into all-dup.zip, mixed.tar.gz and unique.zip alone"
+        ,looked == ["old/zip/all-dup.zip" ,"old/zip/mixed.tar.gz" ,"old/zip/unique.zip"] ,repr(looked))
+  check("2  the preview would delete all-dup.zip and thin mixed.tar.gz"
+        ,"would delete    /mnt/Jizo/faux_source/old/zip/all-dup.zip" in said
+        and "thinned         /mnt/Jizo/faux_source/old/zip/mixed.tar.gz" in said ,said)
+  Test.source__read_write()
+  said = Test.shell(module.SHELL__DELETE)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("3  all-dup.zip is deleted" ,not (zips / "all-dup.zip").exists() ,said)
+  thinned = [(m[0] ,m[1] ,m[4]) for m in listing(zips / "mixed.tar.gz")] if (zips / "mixed.tar.gz").exists() else None
+  check("3  mixed.tar.gz holds docs/, docs/unique.txt and docs/link alone, with its time"
+        ,thinned == [("docs" ,tarfile.DIRTYPE ,"") ,("docs/unique.txt" ,tarfile.REGTYPE ,"") ,("docs/link" ,tarfile.SYMTYPE ,"report.txt")]
+        and os.lstat(zips / "mixed.tar.gz").st_mtime_ns == time__mixed ,repr(thinned))
+  check("3  unique.zip and report.docx are as they were"
+        ,all((zips / n).read_bytes() == b for n ,b in byte__before.items()))
+  check("3  copy.zip is deleted whole, by file__delete" ,not (zips / "copy.zip").exists()
+        and any(m[0][0][1] == "old/zip/copy.zip" for m in Test.members("list_file_deleted")))
+  said = Test.shell(SHELL__RESTORE)
+  check("no error at the prompt" ,Test.is__clean(said) and "\n  left" not in said ,said)
+  after = {n: listing(zips / n) if (zips / n).exists() else None for n in ("all-dup.zip" ,"mixed.tar.gz")}
+  check("4  all-dup.zip is written again whole: its members as they were" ,after["all-dup.zip"] == before["all-dup.zip"]
+        ,repr((after["all-dup.zip"] ,before["all-dup.zip"])))
+  check("4  mixed.tar.gz is written again whole: its members as they were" ,after["mixed.tar.gz"] == before["mixed.tar.gz"]
+        ,repr((after["mixed.tar.gz"] ,before["mixed.tar.gz"])))
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_archive" ,__doc__ ,test))

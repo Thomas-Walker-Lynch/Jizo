@@ -14,24 +14,52 @@ shows them. Nothing outside tester/data is touched.
   faux_source        an old archive: copies of some accumulator files, files of
                      the same length with other content, a unique file, an empty
                      file, a name that is not UTF-8, a symbolic link, a pipe, and
-                     a stale home/Jizo_archive-tool_data, which a walk skips
+                     a stale home/Jizo_archive-tool_data, which ls lists unless it
+                     is given ls_Jizo_special's list as its exclude
+
+Each also holds git projects, made with fixed authors and dates, so their
+commits have the same hashes every time:
+
+  faux_accumulator   Thomas·developer/project/demo, three commits on main
+                     Thomas·developer/project/outer, holding the project sub,
+                     recorded in it as a submodule is
+  faux_source        old/git/demo-old       demo at its second commit: subsumed
+                     old/git/demo-branch    demo with a branch the accumulator
+                                            lacks: subsuming
+                     old/git/demo-dirty     demo with a change not committed:
+                                            subsuming
+                     old/git/demo-diverged  demo's first two commits, then a
+                                            third of its own: related
+                     old/git/demo.git       a bare copy of demo: subsumed
+                     old/git/other          a project of its own: new
+                     old/git/worktree       a .git file naming a repository off
+                                            the storage: a problem
+                     old/git/outer          outer, its sub with a branch the
+                                            accumulator lacks: outer related,
+                                            sub subsuming
+
+And groups of other types, for ls_group:
+
+  faux_accumulator   Thomas·developer/project/tool, a makefile project, with a
+                     Makefile in its src too, which is the project's
+  faux_source        old/build/tool, a copy of it, holding the git project lib
+                     old/hg/notes, an hg project's marker, .hg, alone: hg is
+                     not run on it
 
 The content is the same each time it is made, so test results can be
-compared from run to run.
+compared from run to run. data_dealloc deletes them, with the rest of the
+test data, after unmounting what is mounted there.
 
 Usage: faux_device make
        faux_device make large
-       faux_device clean
 
   help | -h | --help   print this message (also printed when given no arguments)
   make                 make the two faux devices; refused when they exist
   make large           the same, with a 2 GiB file in each, the second a copy of
                        the first, so reading them is slow enough to interrupt by hand
-  clean                delete tester/data/dev and tester/data/mnt; refused while
-                       anything is mounted in tester/data/mnt
 """
 
-import os ,random ,shutil ,sys
+import os ,random ,subprocess ,sys
 from pathlib import Path
 
 NAME__ACCUMULATOR = "faux_accumulator"
@@ -74,6 +102,45 @@ def file__write_random(fpa ,length ,seed):
       left -= n
   print(f"  {'wrote':<16}{display(fpa)}  ({length} bytes)")
 
+ENV__GIT = {"PATH": "/usr/bin:/bin" ,"LC_ALL": "C" ,"HOME": "/nonexistent" ,"GIT_CONFIG_GLOBAL": "/dev/null"
+            ,"GIT_CONFIG_NOSYSTEM": "1" ,"GIT_AUTHOR_NAME": "Faux" ,"GIT_AUTHOR_EMAIL": "faux@example.com"
+            ,"GIT_COMMITTER_NAME": "Faux" ,"GIT_COMMITTER_EMAIL": "faux@example.com"}
+
+def git(fpa__work_tree ,*argument ,date=None):
+  env = dict(ENV__GIT)
+  if date: env.update(GIT_AUTHOR_DATE=date ,GIT_COMMITTER_DATE=date)
+  subprocess.run(["git" ,"-c" ,"init.defaultBranch=main" ,"-C" ,str(fpa__work_tree)] + list(argument)
+                 ,check=True ,capture_output=True ,env=env)
+
+def git_project__make(fpa ,count__commit ,branch=None ,text__dirty=None ,seed="demo"):
+  """A git project at fpa: count__commit commits of README on main, the same each time; then a branch, or a change left uncommitted."""
+  fpa.mkdir(parents=True)
+  git(fpa ,"init" ,"-q")
+  for i in range(count__commit):
+    (fpa / "README").write_text(f"{seed}, line {i + 1}\n" if i == 0 else (fpa / "README").read_text() + f"line {i + 1}\n")
+    git(fpa ,"add" ,"README")
+    git(fpa ,"commit" ,"-q" ,"-m" ,f"{seed} {i + 1}" ,date=f"2020-01-0{i + 1}T00:00:00Z")
+  if branch:
+    git(fpa ,"checkout" ,"-q" ,"-b" ,branch)
+    (fpa / "IDEA").write_text("an idea\n")
+    git(fpa ,"add" ,"IDEA")
+    git(fpa ,"commit" ,"-q" ,"-m" ,"an idea" ,date="2020-02-01T00:00:00Z")
+    git(fpa ,"checkout" ,"-q" ,"main")
+  if text__dirty:
+    (fpa / "README").write_text((fpa / "README").read_text() + text__dirty)
+  print(f"  {'made':<16}{display(fpa)}  (a git project of {count__commit} commits"
+        + (f", and the branch {branch}" if branch else "") + (", and a change not committed" if text__dirty else "") + ")")
+
+def nested_project__make(fpa ,branch=None):
+  """The project outer at fpa, holding the project sub, recorded in outer as a submodule is: outer's working tree is clean."""
+  fpa.mkdir(parents=True)
+  git(fpa ,"init" ,"-q")
+  (fpa / "README").write_text("outer, line 1\n")
+  git_project__make(fpa / "sub" ,1 ,branch=branch ,seed="sub")
+  git(fpa ,"add" ,"README" ,"sub")
+  git(fpa ,"commit" ,"-q" ,"-m" ,"outer 1, with sub" ,date="2020-03-01T00:00:00Z")
+  print(f"  {'made':<16}{display(fpa)}  (a git project holding the project sub)")
+
 def faux_device__make(is__large):
   dirpa__data = dirpa__test_data()
   dirpa__device = dirpa__data / "dev" / "mapper"
@@ -81,7 +148,7 @@ def faux_device__make(is__large):
   source = dirpa__device / NAME__SOURCE
   for d in (accumulator ,source):
     if d.exists():
-      raise FauxDeviceError(f"{display(d)} exists; faux_device clean deletes the faux devices")
+      raise FauxDeviceError(f"{display(d)} exists; data_dealloc run deletes the test data")
   print(f"faux_device make  {display(dirpa__device)}, in {dirpa__data}")
 
   # the accumulator: an Account-Tree storage
@@ -106,6 +173,29 @@ def faux_device__make(is__large):
   print(f"  {'made':<16}{display(source / 'old' / 'misc' / 'pipe')}  (a pipe)")
   file__write(source / "home" / "Jizo_archive-tool_data" / "stale" ,b"left from an old session\n")
 
+  # git projects
+  git_project__make(home / "Thomas·developer" / "project" / "demo" ,3)
+  git_project__make(source / "old" / "git" / "demo-old" ,2)
+  git_project__make(source / "old" / "git" / "demo-branch" ,3 ,branch="idea")
+  git_project__make(source / "old" / "git" / "demo-dirty" ,3 ,text__dirty="a change not committed\n")
+  diverged = source / "old" / "git" / "demo-diverged"
+  git_project__make(diverged ,2)
+  (diverged / "README").write_text((diverged / "README").read_text() + "line 3, another way\n")
+  git(diverged ,"commit" ,"-q" ,"-a" ,"-m" ,"demo 3, another way" ,date="2020-01-05T00:00:00Z")
+  print(f"  {'made':<16}{display(diverged)}  (demo's first two commits, then a third of its own)")
+  git(source / "old" / "git" ,"clone" ,"-q" ,"--bare" ,str(home / "Thomas·developer" / "project" / "demo") ,"demo.git")
+  print(f"  {'made':<16}{display(source / 'old' / 'git' / 'demo.git')}  (a bare copy of demo)")
+  git_project__make(source / "old" / "git" / "other" ,1 ,seed="other")
+  file__write(source / "old" / "git" / "worktree" / ".git" ,b"gitdir: /home/someone/elsewhere/.git/worktrees/worktree\n")
+  nested_project__make(home / "Thomas·developer" / "project" / "outer")
+  for tool in (home / "Thomas·developer" / "project" / "tool" ,source / "old" / "build" / "tool"):
+    file__write(tool / "Makefile" ,b"all:\n\t$(MAKE) -C src\n")
+    file__write(tool / "src" / "Makefile" ,b"tool: tool.c\n\tcc -o tool tool.c\n")
+    file__write(tool / "src" / "tool.c" ,b"int main(void){ return 0; }\n")
+  git_project__make(source / "old" / "build" / "tool" / "lib" ,1 ,seed="lib")
+  file__write(source / "old" / "hg" / "notes" / ".hg" / "requires" ,b"revlogv1\nstore\n")
+  nested_project__make(source / "old" / "git" / "outer" ,branch="idea")
+
   if is__large:
     file__write_random(home / "Thomas·archive" / "video" / "large.bin" ,BYTE__LARGE ,SEED + 1)
     file__write_random(source / "old" / "video" / "large-copy.bin" ,BYTE__LARGE ,SEED + 1)
@@ -115,20 +205,6 @@ def faux_device__make(is__large):
   print(f"  mount test {NAME__ACCUMULATOR}")
   print(f"  mount test {NAME__SOURCE} read-only")
 
-def faux_device__clean():
-  dirpa__data = dirpa__test_data()
-  dirpa__mount = dirpa__data / "mnt"
-  prefix = str(dirpa__mount) + "/"
-  with open("/proc/self/mountinfo") as f:
-    mounted = [line.split()[4] for line in f if line.split()[4].startswith(prefix)]
-  if mounted:
-    raise FauxDeviceError(f"mounted in /mnt: {', '.join(map(display ,mounted))}; unmount them first, with unmount test <name>")
-  print(f"faux_device clean  {dirpa__data}")
-  for d in (dirpa__data / "dev" ,dirpa__mount):
-    if d.exists():
-      shutil.rmtree(d)
-      print(f"  {'deleted':<16}{display(d)}")
-
 def CLI(argv=None):
   if argv is None: argv = sys.argv[1:]
   if not argv or argv[0] in ("help" ,"-h" ,"--help"):
@@ -137,7 +213,6 @@ def CLI(argv=None):
   try:
     if argv == ["make"]: faux_device__make(False)
     elif argv == ["make" ,"large"]: faux_device__make(True)
-    elif argv == ["clean"]: faux_device__clean()
     else:
       print(f"Error: unknown arguments: {' '.join(argv)}" ,file=sys.stderr)
       print(__doc__.strip())

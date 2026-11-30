@@ -12,6 +12,15 @@ entered and a file is not listed.
                           session, whose database changes while it is read
   ls_AccountTree_special  what Account-Tree keeps in home/Account-Tree other
                           than account-data, which holds the homes
+  ls_Trash_special        the trash directories a desktop or a system
+                          empties: at the root .Trash, .Trash-<uid>,
+                          .Trashes, $RECYCLE.BIN, RECYCLER and RECYCLED;
+                          and in each home, home/<name> and each of
+                          Account-Tree's, .local/share/Trash and .Trash.
+                          On the accumulator, a file in one is no witness:
+                          emptying the trash would delete it. A trash
+                          directory deeper in, such as one in a copy of an
+                          old drive, is archive data, and is not listed.
 
 A format is added with one function, giving the nodes it keeps on a storage
 as paths relative to the storage's root, and one entry in MAP__SPECIAL; the
@@ -46,9 +55,36 @@ def list__AccountTree(fpa__root):
     return []
   return [dirr + b"/" + n for n in list__name if n != os.fsencode(Place.DIRR__ACCOUNT_DATA.name)]
 
+# the trash a desktop, or a system, empties: at a storage's root, and in each home
+LIST__TRASH_ROOT = [b".Trash" ,b".Trashes" ,b"$RECYCLE.BIN" ,b"RECYCLER" ,b"RECYCLED"]
+LIST__TRASH_HOME = [b".local/share/Trash" ,b".Trash"]
+
+def list__directory(fpa):
+  "the names of the directories in fpa, sorted; none when fpa is not there"
+  try:
+    return sorted(n for n in os.listdir(fpa) if os.path.isdir(fpa + b"/" + n) and not os.path.islink(fpa + b"/" + n))
+  except (FileNotFoundError ,NotADirectoryError):
+    return []
+
+def list__Trash(fpa__root):
+  "the trash directories at the root, .Trash-<uid> among them, and in each home, home/<name> and Account-Tree's"
+  found = [n for n in LIST__TRASH_ROOT]
+  try:
+    found += sorted(n for n in os.listdir(fpa__root) if n.startswith(b".Trash-"))
+  except FileNotFoundError:
+    pass
+  list__home = [b"home/" + n for n in list__directory(fpa__root + b"/home")
+                if n not in (os.fsencode(Place.DIRR__ACCOUNT_TREE.name) ,os.fsencode(Place.DIRR__JIZO_DATA.name))]
+  dirr__data = os.fsencode(Place.DIRR__ACCOUNT_DATA)
+  list__home += [dirr__data + b"/" + n for n in list__directory(fpa__root + b"/" + dirr__data)]
+  for home in list__home:
+    found += [home + b"/" + t for t in LIST__TRASH_HOME]
+  return found
+
 MAP__SPECIAL = {
   "ls_Jizo_special": list__Jizo
   ,"ls_AccountTree_special": list__AccountTree
+  ,"ls_Trash_special": list__Trash
 }
 
 

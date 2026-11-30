@@ -13,12 +13,12 @@ _reported = Shell.reported
 
 @_reported
 def insert(position ,address):
-  """Put the table at address on the scope list at position; -1 puts it last."""
+  """Put the table at address, a list of symbol names such as ['Jizo' ,'Storage'], or the table itself, on the scope list at position; -1 puts it last."""
   Shell.scope__insert(position ,address)
 
 @_reported
 def delete(address):
-  """Take the table at address off the scope list."""
+  """Take the table at address, a list of symbol names or the table itself, off the scope list."""
   Shell.scope__delete(address)
 
 @_reported

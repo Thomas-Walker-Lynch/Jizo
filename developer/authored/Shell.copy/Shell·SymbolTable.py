@@ -70,12 +70,18 @@ def address__text(address):
   return "[" + " ,".join(repr(s) for s in address) + "]" if address else "the root"
 
 def address__check(address):
-  """An address as a list of symbols; a single symbol given as a string is the list of it."""
+  """
+  An address as a list of symbols; a single symbol given as a string is the
+  list of it, and a table, as the prompt shows it, is given by its own address.
+  """
+  of_table = getattr(type(address) ,"__address__" ,None)
+  if of_table is not None: return of_table(address)
   if isinstance(address ,str): address = [address]
   try:
     address = list(address)
   except TypeError:
-    raise SymbolTableError(f"{address!r} is not an address: give a list of symbols, such as ['Jizo' ,'Storage']")
+    raise SymbolTableError(f"{address!r} is not an address: give a list of symbol names, such as ['Jizo' ,'Storage'],"
+                           " or the table itself, such as Jizo.Storage")
   for symbol in address:
     if not isinstance(symbol ,str) or not symbol:
       raise SymbolTableError(f"{address!r} is not an address: each symbol is a non-empty string")

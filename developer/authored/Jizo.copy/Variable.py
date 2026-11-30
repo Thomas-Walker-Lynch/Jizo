@@ -2,9 +2,11 @@
 """
 Variable - the named variables of a session.
 
-A variable is declared, with its documentation, before an operation is given
-it; an operation refuses a variable that is not declared, so everything in
-the session says what it is for. A variable holds a list, and each member of
+A variable is declared, with its printers and its documentation, before an
+operation is given it; an operation refuses a variable that is not declared,
+so everything in the session says what it is for, and can be printed. The
+printers, one or more, say how its members are shown (see Printer); an
+operation can look at them to decide whether it can work on the variable. A variable holds a list, and each member of
 the list is itself a list, of nodes: in a file metadata list made by ls,
 each member is one file; in a same length list, each member is an
 accumulator file followed by the source files of its length.
@@ -20,15 +22,15 @@ components by '_', such as list_file-metadata_source.
 """
 
 import re ,os
-from datetime import datetime ,timezone
 
 import Place
+import Printer
 from Database import now
 
 PATTERN__NAME = re.compile(r"[A-Za-z][A-Za-z0-9·_-]*")
 
 # a variable's value: the elements appended by complete operations
-SQL__VALUE = ("SELECT e.member ,e.position ,e.node FROM Jizo__element e JOIN Jizo__operation o ON o.id = e.operation"
+SQL__VALUE = ("SELECT e.member ,e.position ,e.part ,e.node ,e.operation FROM Jizo__element e JOIN Jizo__operation o ON o.id = e.operation"
               " WHERE e.variable = ? AND o.state = 'complete'")
 
 
@@ -65,10 +67,11 @@ def list__name(db):
 # --------------------------------------------------------------------------------
 # declaring
 
-def declare(db ,name ,documentation):
-  """Declare the variable name, saying what it holds. Returns its id."""
+def declare(db ,name ,printer ,documentation):
+  """Declare the variable name, printed by printer, a printer's name or a list of names, saying what it holds. Returns its id."""
   problem = name__problem(name)
   if problem: raise VariableError(problem)
+  list__printer = Printer.list__name(printer)
   if not isinstance(documentation ,str) or not documentation.strip():
     raise VariableError(f"declare {name} with its documentation: what it holds, and what it is for")
   if db.value("SELECT id FROM Jizo__variable WHERE name = ?" ,(name,)) is not None:
@@ -76,8 +79,14 @@ def declare(db ,name ,documentation):
   db.begin()
   id = db.execute("INSERT INTO Jizo__variable(name ,documentation ,declared) VALUES(? ,? ,?)"
                   ,(name ,documentation.strip() ,now())).lastrowid
+  db.executemany("INSERT INTO Jizo__variable__printer(variable ,position ,printer) VALUES(? ,? ,?)"
+                 ,[(id ,position ,p) for position ,p in enumerate(list__printer)])
   db.commit()
   return id
+
+def list__printer(db ,id):
+  """The printers the variable id was declared with, in order."""
+  return [r[0] for r in db.execute("SELECT printer FROM Jizo__variable__printer WHERE variable = ? ORDER BY position" ,(id,))]
 
 
 # --------------------------------------------------------------------------------
@@ -85,7 +94,8 @@ def declare(db ,name ,documentation):
 
 def operation__running(db ,id):
   """The id of the operation appending to the variable id, or None."""
-  return db.value("SELECT id FROM Jizo__operation WHERE variable = ? AND state = 'running'" ,(id,))
+  return db.value("SELECT o.id FROM Jizo__operation o JOIN Jizo__operation__output u ON u.operation = o.id"
+                  " WHERE u.variable = ? AND o.state = 'running'" ,(id,))
 
 def input__check(db ,name):
   """The id of the variable name, given to an operation to read; refused while an operation appends to it."""
@@ -104,6 +114,35 @@ def list__node(db ,id):
   """Every node in the value of the variable id, once each."""
   return [r[0] for r in db.execute(f"SELECT DISTINCT node FROM ({SQL__VALUE})" ,(id,))]
 
+def list__member__part(db ,id ,count=None):
+  """
+  The first count members of the variable id, all when count is None: each
+  (the function of the operation that appended it ,its parts), a part a list of node ids.
+  """
+  list__found ,member__last = [] ,None
+  for r in db.execute(f"SELECT v.member ,v.part ,v.node ,o.function FROM ({SQL__VALUE}) v"
+                      " JOIN Jizo__operation o ON o.id = v.operation ORDER BY v.member ,v.position" ,(id,)):
+    if r["member"] != member__last:
+      if count is not None and len(list__found) == count: break
+      list__found.append((r["function"] ,[]))
+      member__last = r["member"]
+    list__part = list__found[-1][1]
+    while len(list__part) <= r["part"]: list__part.append([])
+    list__part[r["part"]].append(r["node"])
+  return list__found
+
+def key__of(db ,id ,member):
+  "the key of the member, or None when it has none"
+  return db.value("SELECT key FROM Jizo__member WHERE variable = ? AND member = ?" ,(id ,member))
+
+def list__member__key(db ,id):
+  "key -> the nodes of that keyed member of the variable id, in order"
+  found = {}
+  for r in db.execute(f"SELECT k.key ,v.node FROM ({SQL__VALUE}) v JOIN Jizo__member k"
+                      " ON k.variable = ? AND k.member = v.member ORDER BY v.member ,v.position" ,(id ,id)):
+    found.setdefault(r["key"] ,[]).append(r["node"])
+  return found
+
 def list__member(db ,id ,count=None):
   """The first count members of the variable id, all when count is None: each a list of node ids."""
   list__found ,member__last = [] ,None
@@ -119,17 +158,9 @@ def list__member(db ,id ,count=None):
 # --------------------------------------------------------------------------------
 # printing
 
-def node__text(db ,node):
-  """A node as ls -l shows a file: its length, its modification time, and its path."""
-  r = db.row("SELECT s.name ,n.path ,m.length ,m.modified FROM Jizo__node n JOIN Jizo__storage s ON s.id = n.storage"
-             " LEFT JOIN Jizo__file_metadata m ON m.node = n.id WHERE n.id = ?" ,(node,))
-  path = Place.path__display(r["name"] ,r["path"])
-  if r["length"] is None: return f"{'':>12}  {'':20}  {path}"
-  modified = datetime.fromtimestamp(r["modified"] / 1e9 ,timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-  return f"{r['length']:>12}  {modified}  {path}"
-
 def state__of(db ,id):
-  states = {r[0] for r in db.execute("SELECT state FROM Jizo__operation WHERE variable = ?" ,(id,))}
+  states = {r[0] for r in db.execute("SELECT o.state FROM Jizo__operation o JOIN Jizo__operation__output u"
+                                      " ON u.operation = o.id WHERE u.variable = ?" ,(id,))}
   if "running" in states: return "running"
   return "complete" if states else "empty"
 
@@ -140,18 +171,35 @@ def print__all(db):
     print("no variable is declared; declare one with declare(<name> ,<documentation>)")
     return
   width = max(len(r["name"]) for r in rows)
-  print(f"  {'name':<{width}}  {'members':>8}  {'state':<9}  documentation")
-  for r in rows:
-    print(f"  {r['name']:<{width}}  {count_of__member(db ,r['id']):>8}  {state__of(db ,r['id']):<9}  {r['documentation']}")
+  list__text__printer = [", ".join(list__printer(db ,r["id"])) for r in rows]
+  width__printer = max(len("printer") ,*map(len ,list__text__printer))
+  print(f"  {'name':<{width}}  {'members':>8}  {'state':<9}  {'printer':<{width__printer}}  documentation")
+  for r ,text__printer in zip(rows ,list__text__printer):
+    print(f"  {r['name']:<{width}}  {count_of__member(db ,r['id']):>8}  {state__of(db ,r['id']):<9}"
+          f"  {text__printer:<{width__printer}}  {r['documentation']}")
 
-def print__one(db ,name ,count ,describe):
-  """Print the variable name: what it is, the operations that appended to it, and its first count members."""
+def print__one(db ,name ,count ,describe ,printer=None):
+  """
+  Print the variable name: what it is, the operations that appended to it,
+  and its first count members, by printer, or by its first printer when
+  printer is None. A printer it was not declared with is refused.
+  """
   id = id__of(db ,name)
+  list__declared = list__printer(db ,id)
+  if printer is None: printer = list__declared[0]
+  elif printer not in list__declared:
+    raise VariableError(f"{name} is declared with the printers {', '.join(list__declared)}, not {printer!r}")
+  if printer not in Printer.MAP__PRINTER:
+    raise VariableError(f"{name} is declared with the printer {printer!r}, which there is not now; the printers are the"
+                        f" functions of Jizo.Printer: {', '.join(Printer.MAP__PRINTER)}")
+  member__print = Printer.MAP__PRINTER[printer][0]
   r = db.row("SELECT * FROM Jizo__variable WHERE id = ?" ,(id,))
   print(f"variable       {name}")
   print(f"documentation  {r['documentation']}")
+  print(f"printer        {', '.join(list__declared)}" + (f"; printed by {printer}" if len(list__declared) > 1 else ""))
   print(f"declared       {r['declared']}")
-  for o in db.rows("SELECT * FROM Jizo__operation WHERE variable = ? ORDER BY id" ,(id,)):
+  for o in db.rows("SELECT o.* FROM Jizo__operation o JOIN Jizo__operation__output u ON u.operation = o.id"
+                   " WHERE u.variable = ? ORDER BY o.id" ,(id,)):
     print(f"operation      {describe(db ,o['id'])}  {o['state']}  started {o['started']}"
           + (f"  finished {o['finished']}" if o["finished"] else ""))
     for p in db.rows("SELECT * FROM Jizo__problem WHERE operation = ? ORDER BY id" ,(o["id"],)):
@@ -159,9 +207,9 @@ def print__one(db ,name ,count ,describe):
             f"  {p['text']}")
   total = count_of__member(db ,id)
   print(f"members        {total}" + (f", the first {count} shown" if count is not None and total > count else ""))
-  for index ,member in enumerate(list__member(db ,id ,count)):
-    for position ,node in enumerate(member):
-      print(f"  {('[' + str(index) + ']') if position == 0 else '':>8}  {node__text(db ,node)}")
+  list__number = [r[0] for r in db.execute(f"SELECT DISTINCT member FROM ({SQL__VALUE}) ORDER BY member" ,(id,))]
+  for index ,(function ,list__part) in enumerate(list__member__part(db ,id ,count)):
+    member__print(db ,index ,list__part ,function ,key__of(db ,id ,list__number[index]))
 
 
 # --------------------------------------------------------------------------------
@@ -171,21 +219,35 @@ def delete(db ,name):
   """
   Delete the variable name and its value. Refused while an operation appends
   to it, and while an operation of another variable was given it, since that
-  record would then name a variable that is gone.
+  record would then name a variable that is gone. An operation that appended
+  to other variables too is kept, for them, with what it appended to them.
   """
   id = id__of(db ,name)
   if operation__running(db ,id) is not None:
     raise VariableError(f"an operation is appending to {name}; carry it on, or let it finish, first")
   list__user = [r[0] for r in db.execute(
-    "SELECT DISTINCT v.name FROM Jizo__operation__argument a JOIN Jizo__operation o ON o.id = a.operation"
-    " JOIN Jizo__variable v ON v.id = o.variable WHERE a.value = ? AND o.variable != ?" ,(os.fsencode(name) ,id))]
+    "SELECT DISTINCT v.name FROM Jizo__operation__argument a JOIN Jizo__operation__output u ON u.operation = a.operation"
+    " JOIN Jizo__variable v ON v.id = u.variable WHERE a.value = ? AND u.operation NOT IN"
+    " (SELECT operation FROM Jizo__operation__output WHERE variable = ?)" ,(os.fsencode(name) ,id))]
   if list__user:
     raise VariableError(f"{name} was given to the operations of {', '.join(list__user)}; delete those first")
+  count__unrestored = db.value(
+    "SELECT COUNT(*) FROM Jizo__deletion d JOIN Jizo__element e ON e.operation = d.operation AND e.node = d.node"
+    " AND e.position = 0 WHERE e.variable = ? AND d.kind NOT IN ('temporary' ,'distribution') AND NOT EXISTS (SELECT 1 FROM Jizo__deletion__restored r"
+    " WHERE r.operation__deletion = d.operation AND r.node = d.node)" ,(id,))
+  if count__unrestored:
+    raise VariableError(f"{name} records {count__unrestored} deletions not restored; deleting it would lose what"
+                        " undoing them needs")
   db.begin()
-  list__operation = [r[0] for r in db.execute("SELECT id FROM Jizo__operation WHERE variable = ?" ,(id,))]
+  list__operation = [r[0] for r in db.execute("SELECT operation FROM Jizo__operation__output WHERE variable = ?" ,(id,))]
+  db.execute("DELETE FROM Jizo__element WHERE variable = ?" ,(id,))
+  db.execute("DELETE FROM Jizo__operation__output WHERE variable = ?" ,(id,))
   for o in list__operation:
+    if db.value("SELECT 1 FROM Jizo__operation__output WHERE operation = ?" ,(o,)) is not None: continue
     for table in ("Jizo__element" ,"Jizo__operation__argument" ,"Jizo__operation__progress" ,"Jizo__problem"):
       db.execute(f"DELETE FROM {table} WHERE operation = ?" ,(o,))
-  db.execute("DELETE FROM Jizo__operation WHERE variable = ?" ,(id,))
+    db.execute("DELETE FROM Jizo__operation WHERE id = ?" ,(o,))
+  db.execute("DELETE FROM Jizo__variable__printer WHERE variable = ?" ,(id,))
+  db.execute("DELETE FROM Jizo__member WHERE variable = ?" ,(id,))
   db.execute("DELETE FROM Jizo__variable WHERE id = ?" ,(id,))
   db.commit()

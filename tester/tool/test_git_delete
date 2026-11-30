@@ -1,0 +1,171 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_git_delete
+
+Test git_project__delete on fresh faux devices, then delete the test data.
+It runs in the tester role, under the tester's account.
+
+  1  the git projects of both storages are listed, and the source's sorted:
+     demo-old and demo.git are subsumed; demo-branch and demo-dirty, ahead
+     of the accumulator's demo, subsuming; demo-diverged related; other new;
+     outer, whose nested project sub has a branch the accumulator lacks,
+     related, and sub subsuming
+  2  with the source mounted read-only, a preview names demo-old and
+     demo.git, and the deletion deletes neither, saying the storage is
+     read-only
+  3  the source mounted read-write, the deletion deletes demo-old and
+     demo.git, and leaves every other project, outer and its sub among them,
+     and the accumulator's projects
+  4  the record: the variable deleted holds each project deleted, with the
+     accumulator project that held it
+
+It checks the storage and the session database themselves, not only what
+the shell prints. Each check prints PASS or FAIL; the exit status is 0 when
+every check passes, and 1 otherwise.
+
+Usage: test_git_delete run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,re ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+
+SHELL__LIST = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_git-project_accumulator" ,"path" ,"the git projects on the accumulator")
+ls_git_project("/mnt/Jizo/faux_accumulator" ,"list_git-project_accumulator")
+declare("list_special_source" ,"path" ,"the files on the source that are not archive data")
+ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special_source")
+declare("list_git-project_source" ,"path" ,"the git projects on the source")
+ls_git_project("/mnt/Jizo/faux_source" ,"list_git-project_source" ,exclude="list_special_source")
+declare("list_git-project_subsumed" ,"path" ,"source projects the accumulator has all of")
+declare("list_git-project_subsuming" ,"path" ,"source projects that hold all of an accumulator project, and more")
+declare("list_git-project_related" ,"path" ,"source projects that have diverged from the accumulator's")
+declare("list_git-project_new" ,"path" ,"source projects that share no history with the accumulator's")
+make__list__git_relation("list_git-project_accumulator" ,"list_git-project_source" ,"list_git-project_subsumed" ,"list_git-project_subsuming" ,"list_git-project_related" ,"list_git-project_new")
+declare("list_git-project_deleted" ,"path" ,"the source projects deleted, each with the accumulator project that held it")
+git_project__delete("list_git-project_subsumed" ,"list_git-project_deleted" ,preview=True)
+git_project__delete("list_git-project_subsumed" ,"list_git-project_deleted")
+"""
+
+SHELL__DELETE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+git_project__delete("list_git-project_subsumed" ,"list_git-project_deleted")
+Jizo.Variable.print("list_git-project_deleted")
+"""
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  source = data / "mnt" / "Jizo" / "faux_source" / "old" / "git"
+  accumulator = data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Account-Tree" / "account-data" / "Thomas·developer" / "project" / "demo"
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  print("test_git_delete")
+  command("data_dealloc" ,"run")
+  command("faux_device" ,"make")
+  command("mount" ,"test" ,"faux_accumulator")
+  command("mount" ,"test" ,"faux_source" ,"read-only")
+  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+
+  print("1, 2  list and sort the projects; preview, and delete from a read-only source")
+  said = shell(SHELL__LIST)
+  check("demo-old and demo.git are subsumed" ,"subsumed        /mnt/Jizo/faux_source/old/git/demo-old" in said
+        and "subsumed        /mnt/Jizo/faux_source/old/git/demo.git" in said ,said)
+  check("outer is related: its nested sub is not subsumed" ,"related         /mnt/Jizo/faux_source/old/git/outer  "
+        "(the project nested in it at old/git/outer/sub is not subsumed)" in said ,said)
+  sort = {kind: sorted(re.findall(rf"^  {kind} +/mnt/Jizo/faux_source/old/git/(\S+)" ,said ,re.M))
+          for kind in ("subsumed" ,"subsuming" ,"related" ,"new")}
+  check("each project is sorted to its list"
+        ,sort == {"subsumed": ["demo-old" ,"demo.git"] ,"subsuming": ["demo-branch" ,"demo-dirty" ,"outer/sub"]
+                  ,"related": ["demo-diverged" ,"outer"] ,"new": ["other"]} ,repr(sort))
+  check("the preview would delete demo-old and demo.git" ,said.count("\n  would delete") == 2 ,said)
+  check("a read-only source deletes nothing, and says why" ,said.count("mounted read-only") == 2 ,said)
+  check("demo-old and demo.git are there still" ,(source / "demo-old").is_dir() and (source / "demo.git").is_dir())
+
+  print("3, 4  the source mounted read-write: delete, and the record")
+  command("unmount" ,"test" ,"faux_source")
+  command("mount" ,"test" ,"faux_source")
+  said = shell(SHELL__DELETE)
+  check("demo-old and demo.git are deleted" ,not (source / "demo-old").exists() and not (source / "demo.git").exists()
+        and said.count("\n  deleted ") == 2 ,said)
+  check("every other project is left, outer and its sub among them"
+        ,all((source / n / ".git").is_dir() for n in ("demo-branch" ,"demo-dirty" ,"demo-diverged" ,"other" ,"outer" ,"outer/sub"))
+        and (source / "worktree" / ".git").is_file() ,said)
+  check("the accumulator's projects are left, with their commits" ,(accumulator / ".git").is_dir()
+        and subprocess.run(["git" ,"-C" ,str(accumulator) ,"rev-list" ,"--count" ,"--all"] ,capture_output=True ,text=True
+                           ).stdout.strip() == "3"
+        and (accumulator.parent / "outer" / "sub" / ".git").is_dir())
+
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  member = connection.execute(
+    "SELECT e.member ,e.position ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
+    " JOIN Jizo__variable v ON v.id = e.variable WHERE v.name = 'list_git-project_deleted' ORDER BY e.member ,e.position").fetchall()
+  path__demo = "home/Account-Tree/account-data/Thomas·developer/project/demo".encode()
+  check("the record holds each project deleted, then the accumulator project that held it"
+        ,[(m ,p ,bytes(path)) for m ,p ,path in member]
+        == [(0 ,0 ,b"old/git/demo-old") ,(0 ,1 ,path__demo) ,(1 ,0 ,b"old/git/demo.git") ,(1 ,1 ,path__demo)]
+        ,repr(member))
+  connection.close()
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_git_delete with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return test()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is deleted whatever happened, so no view is left mounted
+    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

@@ -1,0 +1,123 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_distribution
+
+Test ls_distribution, make__list__drop and distribution__delete, on fresh
+faux devices with files of this test's own added, then delete the test
+data. It runs the procedure of test_procedure. It runs in the tester role,
+under the tester's account.
+
+Added to the source:
+
+  old/src/zlib-1.2.11/      configure, README and zlib.c: a release
+  old/src/mylib/            configure and README, no version: not one
+  old/src/hello-2.10.tar.gz a release archive
+  old/src/tool-master/      Makefile, README and tool.c: a release, as
+                            GitHub's download names one
+  old/clones/pubproj        a git project whose origin is on github.com, its
+                            one branch in the origin's: a clone
+  old/clones/localwork      the same with a commit of its own: not one
+  old/myproj                a git project of its own, holding
+                            vendor/zlib-1.2.11: neither is one
+
+  1  ls_distribution lists zlib-1.2.11, hello-2.10.tar.gz, tool-master and
+     pubproj, each with its kind, and no other
+  2  the administrator drops tool-master: zlib-1.2.11, hello-2.10.tar.gz and
+     pubproj are deleted; tool-master, mylib, localwork and myproj are left
+  3  deletion__restore passes them over, saying to fetch pubproj again from
+     its origin
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_distribution run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import io ,sqlite3 ,subprocess ,sys ,tarfile
+import Test
+
+URL = "https://github.com/example/pubproj.git"
+
+
+def git(dirpa ,*argument):
+  subprocess.run(["git" ,"-C" ,str(dirpa) ,"-c" ,"user.name=tester" ,"-c" ,"user.email=tester@example.invalid" ,*argument]
+                 ,check=True ,capture_output=True)
+
+def project__make(dirpa ,text):
+  Test.file__write(dirpa / "README" ,text.encode())
+  git(dirpa ,"init" ,"-q" ,"-b" ,"main")
+  git(dirpa ,"add" ,"-A")
+  git(dirpa ,"commit" ,"-q" ,"-m" ,"first")
+
+def fixture(device):
+  source = device / "faux_source" / "old"
+  for name ,content in (("configure" ,b"#!/bin/sh\n") ,("README" ,b"zlib, of this test\n") ,("zlib.c" ,b"/* zlib */\n")):
+    Test.file__write(source / "src" / "zlib-1.2.11" / name ,content)
+  for name ,content in (("configure" ,b"#!/bin/sh\n# mylib\n") ,("README" ,b"mylib, of this test\n")):
+    Test.file__write(source / "src" / "mylib" / name ,content)
+  data = io.BytesIO()
+  with tarfile.open(fileobj=data ,mode="w:gz") as t:
+    content = b"hello, of this test\n"
+    ti = tarfile.TarInfo("hello-2.10/README")
+    ti.size = len(content)
+    t.addfile(ti ,io.BytesIO(content))
+  Test.file__write(source / "src" / "hello-2.10.tar.gz" ,data.getvalue())
+  for name ,content in (("Makefile" ,b"tool: tool.c\n") ,("README" ,b"tool, of this test\n") ,("tool.c" ,b"int main(){}\n")):
+    Test.file__write(source / "src" / "tool-master" / name ,content)
+  for name in ("pubproj" ,"localwork"):
+    project__make(source / "clones" / name ,f"{name}, of this test\n")
+    git(source / "clones" / name ,"remote" ,"add" ,"origin" ,URL)
+    git(source / "clones" / name ,"update-ref" ,"refs/remotes/origin/main" ,"HEAD")
+  Test.file__write(source / "clones" / "localwork" / "MORE" ,b"work of its own\n")
+  git(source / "clones" / "localwork" ,"add" ,"MORE")
+  git(source / "clones" / "localwork" ,"commit" ,"-q" ,"-m" ,"its own")
+  for name ,content in (("configure" ,b"#!/bin/sh\n# vendored\n") ,("README" ,b"vendored zlib\n")):
+    Test.file__write(source / "myproj" / "vendor" / "zlib-1.2.11" / name ,content)
+  project__make(source / "myproj" ,"myproj, of this test\n")
+
+SHELL__RESTORE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_restored" ,"path" ,"the source nodes restored")
+deletion__restore("list_distribution_deleted" ,"list_restored")
+"""
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  old = data / "mnt" / "Jizo" / "faux_source" / "old"
+  module = Test.procedure()
+  check = Test.Check()
+  print("test_distribution")
+  Test.setup(fixture)
+
+  said = Test.shell(module.SHELL__LOOK)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  found = sorted((bytes(r[0]).decode() ,r[1]) for r in connection.execute(
+    "SELECT n.path ,k.key FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__variable v ON v.id = e.variable"
+    " JOIN Jizo__member k ON k.variable = e.variable AND k.member = e.member WHERE v.name = 'list_distribution_source'"))
+  connection.close()
+  check("1  zlib-1.2.11, hello-2.10.tar.gz, tool-master and pubproj, with their kinds, and no other"
+        ,found == [("old/clones/pubproj" ,"clone") ,("old/src/hello-2.10.tar.gz" ,"release-archive")
+                   ,("old/src/tool-master" ,"release") ,("old/src/zlib-1.2.11" ,"release")] ,repr(found))
+  Test.source__read_write()
+  said = Test.shell(module.SHELL__DELETE.replace(module.DROP__DISTRIBUTION
+                                                 ,"drop__distribution = ['/mnt/Jizo/faux_source/old/src/tool-master']"))
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("2  zlib-1.2.11, hello-2.10.tar.gz and pubproj are deleted"
+        ,not any((old / p).exists() for p in ("src/zlib-1.2.11" ,"src/hello-2.10.tar.gz" ,"clones/pubproj")) ,said)
+  check("2  tool-master, dropped, mylib, localwork and myproj are left"
+        ,all((old / p).exists() for p in ("src/tool-master/tool.c" ,"src/mylib/README" ,"clones/localwork/MORE"
+                                          ,"myproj/vendor/zlib-1.2.11/configure")) ,said)
+  said = Test.shell(SHELL__RESTORE)
+  check("3  the restore passes them over, saying to fetch pubproj again from its origin"
+        ,said.count("\n  for good") == 3 and f"fetch it again, from {URL}" in said
+        and not (old / "clones" / "pubproj").exists() ,said)
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_distribution" ,__doc__ ,test))

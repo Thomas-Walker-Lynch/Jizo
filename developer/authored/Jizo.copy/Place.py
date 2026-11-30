@@ -186,6 +186,14 @@ def path__display(name ,tree):
   """The same path as text for a person to read: bytes that are not UTF-8 show as \\xNN; in a test, from the test's /."""
   return text__display(dirpa__mount / name) + ("/" + bytes__text(tree) if tree else "")
 
+def text__python(name ,path):
+  """
+  The node path on the storage named name as a Python string literal, for a
+  person to give a Jizo function: in a test, from the test's /; bytes that
+  are not UTF-8 are surrogate escapes, as os.fsdecode makes them.
+  """
+  return repr(text__display(dirpa__mount / name) + ("/" + os.fsdecode(path) if path else ""))
+
 def fpa__node(name ,path):
   """
   The absolute path, as bytes, of the node path (bytes, relative to the

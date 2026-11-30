@@ -1,0 +1,151 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_expansion
+
+Test make__class__archive_expansion, with archive__thin and file__delete
+taking its classes, and the restore of what they deleted, on fresh faux
+devices with files of this test's own added, then delete the test data. It
+runs the procedure of test_procedure. It runs in the tester role, under the
+tester's account.
+
+Added to the source, in old/exp, each archive beside its expansion, with
+content the accumulator does not have:
+
+  full.zip       full/a.txt and full/b.txt; the expansion, full/, holds
+                 both as they are
+  edited.tar.gz  edited/x.txt and edited/y.txt; the expansion holds x.txt as
+                 it is, and y.txt changed since, the newer
+  part.zip       part/p1.txt, p2.txt and p3.txt; the expansion holds
+                 p1.txt alone, as it is
+  odd.zip        odd/o1.txt and odd/o2.txt; the expansion holds o1.txt as it
+                 is, and o2.txt changed, and older than the member
+
+  1  the classes: full's two and edited's x.txt for archive__thin;
+     part's p1.txt for file__delete; odd.zip unclear, with its expansion
+  2  full.zip is deleted, and full/ left; edited.tar.gz is kept holding
+     edited/ and the original edited/y.txt alone; part/p1.txt is deleted,
+     and part/ with it, and part.zip left; odd.zip and odd/ are left
+  3  the restore writes full.zip and edited.tar.gz again whole, as they
+     were, and takes part/p1.txt back out of part.zip, with its time
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_expansion run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import hashlib ,io ,os ,sys ,tarfile ,zipfile
+import Test
+
+DATE_TIME = (2010 ,6 ,15 ,12 ,30 ,0)
+SECOND__2010 = 1276605000
+
+
+def content(name):
+  return f"the content of {name}, of this test alone\n".encode()
+
+def zip__make(path ,list__name ,date_time=DATE_TIME):
+  path.parent.mkdir(parents=True ,exist_ok=True)
+  with zipfile.ZipFile(path ,"w" ,zipfile.ZIP_DEFLATED) as z:
+    for name in list__name:
+      info = zipfile.ZipInfo(name ,date_time=date_time)
+      info.external_attr = (0o40755 << 16 | 0x10) if name.endswith("/") else (0o100644 << 16)
+      info.compress_type = zipfile.ZIP_DEFLATED
+      z.writestr(info ,b"" if name.endswith("/") else content(name))
+
+def tar__make(path ,list__name):
+  path.parent.mkdir(parents=True ,exist_ok=True)
+  with tarfile.open(path ,"w:gz") as t:
+    for name in list__name:
+      ti = tarfile.TarInfo(name.rstrip("/"))
+      ti.mtime ,ti.mode = SECOND__2010 ,0o644
+      if name.endswith("/"):
+        ti.type ,ti.mode = tarfile.DIRTYPE ,0o755
+        t.addfile(ti)
+      else:
+        ti.size = len(content(name))
+        t.addfile(ti ,io.BytesIO(content(name)))
+
+def file__write(path ,data ,second):
+  Test.file__write(path ,data)
+  os.utime(path ,(second ,second))
+
+def listing(path):
+  "each member: (name ,type ,mode ,time ,content's digest)"
+  if path.name.endswith(".zip"):
+    with zipfile.ZipFile(path) as z:
+      return [(i.filename ,i.is_dir() ,i.external_attr >> 16 ,i.date_time ,hashlib.sha256(z.read(i)).hexdigest()) for i in z.infolist()]
+  with tarfile.open(path) as t:
+    return [(ti.name ,ti.type ,ti.mode ,ti.mtime ,hashlib.sha256(t.extractfile(ti).read()).hexdigest() if ti.isreg() else None)
+            for ti in t.getmembers()]
+
+def fixture(device):
+  exp = device / "faux_source" / "old" / "exp"
+  zip__make(exp / "full.zip" ,["full/" ,"full/a.txt" ,"full/b.txt"])
+  for n in ("a" ,"b"): file__write(exp / "full" / f"{n}.txt" ,content(f"full/{n}.txt") ,SECOND__2010)
+  tar__make(exp / "edited.tar.gz" ,["edited/" ,"edited/x.txt" ,"edited/y.txt"])
+  file__write(exp / "edited" / "x.txt" ,content("edited/x.txt") ,SECOND__2010)
+  file__write(exp / "edited" / "y.txt" ,b"y, changed since it was archived\n" ,SECOND__2010 + 10 * 365 * 86400)
+  zip__make(exp / "part.zip" ,["part/" ,"part/p1.txt" ,"part/p2.txt" ,"part/p3.txt"])
+  file__write(exp / "part" / "p1.txt" ,content("part/p1.txt") ,SECOND__2010)
+  zip__make(exp / "odd.zip" ,["odd/" ,"odd/o1.txt" ,"odd/o2.txt"] ,date_time=(2020 ,1 ,1 ,0 ,0 ,0))
+  file__write(exp / "odd" / "o1.txt" ,content("odd/o1.txt") ,SECOND__2010)
+  file__write(exp / "odd" / "o2.txt" ,b"o2, other content, and older\n" ,978307200)
+
+SHELL__RESTORE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_restored" ,"path" ,"the source nodes restored")
+deletion__restore(["list_directory_deleted" ,"list_archive_expansion_deleted" ,"list_expansion_deleted"] ,"list_restored")
+"""
+
+def test():
+  exp = Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_source" / "old" / "exp"
+  module = Test.procedure()
+  check = Test.Check()
+  print("test_expansion")
+  Test.setup(fixture)
+  before = {n: listing(exp / n) for n in ("full.zip" ,"edited.tar.gz")}
+  byte__before = {n: (exp / n).read_bytes() for n in ("part.zip" ,"odd.zip")}
+  time__p1 = os.lstat(exp / "part" / "p1.txt").st_mtime_ns
+
+  said = Test.shell(module.SHELL__LOOK)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  archive = sorted((m[0][0][1] ,m[1][0][1]) for m in Test.members("list_class_archive_expansion"))
+  check("1  for archive__thin: full's a.txt and b.txt, and edited's x.txt"
+        ,archive == [("old/exp/edited/x.txt" ,"old/exp/edited.tar.gz//edited/x.txt") ,("old/exp/full/a.txt" ,"old/exp/full.zip//full/a.txt")
+                     ,("old/exp/full/b.txt" ,"old/exp/full.zip//full/b.txt")] ,repr(archive))
+  partial = [(m[0][0][1] ,m[1][0][1]) for m in Test.members("list_class_expansion_partial")]
+  check("1  for file__delete: part's p1.txt" ,partial == [("old/exp/part.zip//part/p1.txt" ,"old/exp/part/p1.txt")] ,repr(partial))
+  unclear = [[n[1] for n in m[0]] for m in Test.members("list_archive_expansion_unclear")]
+  check("1  odd.zip is unclear, with its expansion" ,unclear == [["old/exp/odd.zip" ,"old/exp/odd"]] ,repr(unclear))
+
+  Test.source__read_write()
+  said = Test.shell(module.SHELL__DELETE)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("2  full.zip is deleted, full/ left" ,not (exp / "full.zip").exists() and (exp / "full" / "a.txt").is_file()
+        and (exp / "full" / "b.txt").is_file() ,said)
+  kept = listing(exp / "edited.tar.gz") if (exp / "edited.tar.gz").exists() else None
+  check("2  edited.tar.gz holds edited/ and the original edited/y.txt alone"
+        ,kept is not None and [k[0] for k in kept] == ["edited" ,"edited/y.txt"]
+        and kept[1][4] == hashlib.sha256(content("edited/y.txt")).hexdigest() ,repr(kept))
+  check("2  part/p1.txt is deleted, and part/ with it; part.zip is left"
+        ,not (exp / "part").exists() and (exp / "part.zip").read_bytes() == byte__before["part.zip"] ,said)
+  check("2  odd.zip and odd/ are left" ,(exp / "odd.zip").read_bytes() == byte__before["odd.zip"]
+        and (exp / "odd" / "o2.txt").is_file())
+
+  said = Test.shell(SHELL__RESTORE)
+  check("no error at the prompt" ,Test.is__clean(said) and "\n  left" not in said ,said)
+  after = {n: listing(exp / n) if (exp / n).exists() else None for n in ("full.zip" ,"edited.tar.gz")}
+  check("3  full.zip and edited.tar.gz are written again whole, as they were" ,after == before ,repr((after ,before)))
+  p1 = exp / "part" / "p1.txt"
+  check("3  part/p1.txt is taken back out of part.zip, with its time"
+        ,p1.is_file() and p1.read_bytes() == content("part/p1.txt") and os.lstat(p1).st_mtime_ns == time__p1 ,said)
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_expansion" ,__doc__ ,test))

@@ -1,7 +1,9 @@
 # -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
 """
 SymbolTable - the symbol table tree, ['Shell' ,'SymbolTable']. An address is
-a list of symbols from the root, such as ['Jizo' ,'Storage' ,'mount'].
+a list of symbol names from the root, such as ['Jizo' ,'Storage' ,'mount'].
+Where a function is given the address of a table, the table itself, such as
+Jizo.Storage, serves as well.
 """
 
 import Shell

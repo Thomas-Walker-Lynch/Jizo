@@ -34,7 +34,7 @@ loaded, so a program adds and checks its tables; the init functions named
 on the command line are run after them, then the prompt starts.
 """
 
-import builtins ,functools ,os ,pydoc ,sys
+import builtins ,code ,difflib ,functools ,inspect ,os ,pydoc ,sys ,traceback
 
 import Shell·SymbolTable as ST
 import Shell·Session as SS
@@ -43,6 +43,10 @@ DIRPA__FI_SHELL = os.path.join(os.path.dirname(os.path.realpath(__file__)) ,"FI"
 
 
 class ShellError(Exception):
+  pass
+
+class EntryError(ShellError ,AttributeError):
+  """A table has no entry by the name looked up. It is an AttributeError too, so Python's getattr and hasattr work on a table."""
   pass
 
 LIST__ERROR = (ShellError ,ST.SymbolTableError ,SS.SessionError ,TypeError ,ValueError ,OSError)
@@ -94,7 +98,13 @@ class TableView:
     if name in table.binding: return table.binding[name]
     child = table.child__of(name)
     if child is not None: return TableView(child)
-    raise AttributeError(f"{table.address__text()} has no entry {name}")
+    if name.startswith("__"):
+      # Python's own look-ups, such as help's and readline's, ask for these; a table has none
+      raise AttributeError(name)
+    list__entry = sorted(list(table.binding) + [c.name for c in table.child])
+    near = difflib.get_close_matches(name ,list__entry ,n=1)
+    raise EntryError(f"{table.address__text()} has no entry {name}" + (f" (nearest: {near[0]})" if near else "")
+                     + f"; its entries: {', '.join(list__entry)}")
 
   def __setattr__(self ,name ,value):
     raise ShellError(f"bind through a reference: reference({object.__getattribute__(self ,'_table').address() + [name]}).write(...)")
@@ -105,6 +115,10 @@ class TableView:
 
   def __repr__(self):
     return f"<symbol table {object.__getattribute__(self ,'_table').address__text()}>"
+
+  def __address__(self):
+    "the table's address: how a function given the table, in place of an address, finds it"
+    return object.__getattribute__(self ,"_table").address()
 
 
 def project():
@@ -265,13 +279,22 @@ def summary(value):
   text = repr(value)
   return text if len(text) <= 60 else text[:57] + "..."
 
+def signature__text(value):
+  "a function's arguments, as they are written in a call: (position ,address); '' when they cannot be found"
+  try:
+    text = str(inspect.signature(value))
+  except (TypeError ,ValueError):
+    return ""
+  return text.replace(", " ," ,")
+
 def tree(address=() ,depth=None):
-  """Print the tree below the table at address, the root when not given, to depth levels."""
+  """Print the tree below the table at address, the root when not given, to depth levels; each function with its arguments."""
   table = ST.table__at(root ,address)
   builtins.print(table.address__text())
   def walk(table ,level):
     for name ,value in sorted(table.binding.items()):
-      builtins.print(f"{'  ' * level}{name:<{max(1 ,24 - 2 * level)}}  {summary(value)}")
+      label = name + (signature__text(value) if callable(value) else "")
+      builtins.print(f"{'  ' * level}{label:<{max(1 ,24 - 2 * level)}}  {summary(value)}")
     for c in table.child:
       builtins.print(f"{'  ' * level}{c.name}  (table)")
       if depth is None or level < depth: walk(c ,level + 1)
@@ -307,20 +330,35 @@ The shell: a Python prompt on a symbol table tree and a session database.
   SymbolTable.reference(['Jizo' ,'Storage' ,'mount']).apply(...)
                               call a function through its address
   Database.list()             the tables of the session database
-  Database.print('Jizo__result')
+  Database.print('Jizo__variable')
                               print a table of the session database
   help(<object>)              Python's help on an object, such as a function
+  help(['Shell' ,'Scope' ,'insert'])
+                              help on what is at an address: a function's help,
+                              or a table's tree, as help(Shell.Scope) gives too
 
 What you bind at the prompt is kept in local, and lost when the shell ends;
 everything that must survive an interruption is in the session database.
 """
 
 def help(value=None):
-  """Print the shell's help; given an object, Python's help on it."""
+  """
+  Print the shell's help. Given a table, or the address of one, print its
+  tree, each function with its arguments; given the address of a binding,
+  Python's help on what is bound there; given anything else, Python's help on it.
+  """
   if value is None:
     builtins.print(TEXT__HELP ,end="")
-  else:
-    pydoc.help(value)
+    return
+  if isinstance(value ,TableView):
+    tree(value ,1)
+    return
+  if isinstance(value ,(list ,tuple)) and value and all(isinstance(s ,str) for s in value):
+    kind ,table ,symbol = ST.entry__at(root ,value)
+    if kind == "table": tree(value ,1)
+    else: pydoc.help(table.binding[symbol])
+    return
+  pydoc.help(value)
 
 
 # --------------------------------------------------------------------------------
@@ -375,12 +413,38 @@ def stop():
     session.close()
     session = None
 
+def name__hint(name):
+  "where a name not defined at the prompt is in the tree, as a hint, or ''"
+  list__address = find(name)
+  if not list__address: return ""
+  text = " or ".join(ST.address__text(a) for a in list__address)
+  return f"; it is at {text}: reach it through its table, or put the table in scope"
+
+class Console(code.InteractiveConsole):
+  """
+  The prompt. An error of the shell's own, such as an entry a table does not
+  have, is one line; so is an error in the line typed itself, whose
+  traceback would show nothing but that line. An error from inside a
+  function keeps its traceback, as it is a fault in the code.
+  """
+
+  def showtraceback(self):
+    _ ,error ,tb = sys.exc_info()
+    if isinstance(error ,(ShellError ,ST.SymbolTableError)):
+      builtins.print(f"error: {error}")
+      return
+    list__frame = [f for f in traceback.extract_tb(tb) if f.filename != code.__file__]
+    if list__frame and all(f.filename == "<console>" for f in list__frame):
+      hint = name__hint(error.name) if isinstance(error ,NameError) and getattr(error ,"name" ,None) else ""
+      builtins.print(f"error: {type(error).__name__}: {error}{hint}")
+      return
+    super().showtraceback()
+
 def prompt__run():
   """Run the prompt until it is left."""
-  import code
   try:
     import readline  # line editing and history at the prompt
   except ImportError:
     pass
   builtins.print(f"shell on the session {session.dirpa}; help() for help")
-  code.interact(banner="" ,local=local ,exitmsg="shell closed")
+  Console(locals=local).interact(banner="" ,exitmsg="shell closed")

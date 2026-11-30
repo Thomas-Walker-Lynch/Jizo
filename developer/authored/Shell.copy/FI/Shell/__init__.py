@@ -2,7 +2,7 @@
 """
 Shell - the shell's own symbol table, ['Shell'], in scope from the start.
 
-  help          the shell's help; help(<object>) is Python's help on it
+  help          the shell's help; help(<table or address>) a table's tree, or a function's help
   SymbolTable   the symbol table tree: references, copy, and its structure
   Scope         the scope list
   Database      the session database

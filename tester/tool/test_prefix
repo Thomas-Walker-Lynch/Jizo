@@ -1,0 +1,90 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_prefix
+
+Test make__class__prefix, and the deletion and restore of an older
+version, on fresh faux devices with files of this test's own added, then
+delete the test data. It runs the procedure of test_procedure. It runs in
+the tester role, under the tester's account.
+
+Added to the accumulator: Thomas·archive/mail/Inbox, two messages; in
+.Trash-1000, files/Log.txt, two lines. Added to the source:
+old/mail/Inbox, the first message alone; old/mail-other/Inbox, of the same
+length, another message; old/mail-sent/Sent, the first message, another
+name; old/log/Log.txt, the first line.
+
+  1  the prefix class is old/mail/Inbox alone, with the accumulator's Inbox;
+     Log.txt is not in one, as the trash is no witness
+  2  old/mail/Inbox is deleted, the others left, and the accumulator's
+     Inbox is as it was
+  3  the accumulator's Inbox appended to since, the restore gives back
+     old/mail/Inbox, with its content and modification time
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_prefix run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,sys
+import Test
+
+INBOX = "home/Account-Tree/account-data/Thomas·archive/mail/Inbox"
+MESSAGE__1 = b"From a@example.invalid\nSubject: one\n\nmessage 1\n"
+MESSAGE__2 = b"From b@example.invalid\nSubject: two\n\nmessage 2\n"
+MESSAGE__X = b"From a@example.invalid\nSubject: one\n\nmessage X\n"
+
+
+def fixture(device):
+  accumulator ,source = device / "faux_accumulator" ,device / "faux_source"
+  Test.file__write(accumulator / INBOX ,MESSAGE__1 + MESSAGE__2)
+  Test.file__write(accumulator / ".Trash-1000" / "files" / "Log.txt" ,b"line 1 of the log\nline 2 of the log\n")
+  Test.file__write(source / "old" / "mail" / "Inbox" ,MESSAGE__1)
+  Test.file__write(source / "old" / "mail-other" / "Inbox" ,MESSAGE__X)
+  Test.file__write(source / "old" / "mail-sent" / "Sent" ,MESSAGE__1)
+  Test.file__write(source / "old" / "log" / "Log.txt" ,b"line 1 of the log\n")
+
+SHELL__RESTORE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_restored" ,"path" ,"the source nodes restored")
+deletion__restore(["list_directory_deleted" ,"list_prefix_deleted"] ,"list_restored")
+"""
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  source = data / "mnt" / "Jizo" / "faux_source"
+  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
+  module = Test.procedure()
+  check = Test.Check()
+  print("test_prefix")
+  Test.setup(fixture)
+  inbox = source / "old" / "mail" / "Inbox"
+  time__before = os.lstat(inbox).st_mtime_ns
+
+  said = Test.shell(module.SHELL__LOOK)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  prefix = Test.members("list_class_prefix")
+  check("1  the prefix class is old/mail/Inbox alone, with the accumulator's Inbox; Log.txt, in the trash, in none"
+        ,prefix == [[[("faux_accumulator" ,INBOX)] ,[("faux_source" ,"old/mail/Inbox")]]] ,repr(prefix))
+  Test.source__read_write()
+  said = Test.shell(module.SHELL__DELETE)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("2  old/mail/Inbox is deleted, the others left, the accumulator's Inbox as it was"
+        ,not inbox.exists() and (source / "old" / "mail-other" / "Inbox").read_bytes() == MESSAGE__X
+        and (source / "old" / "mail-sent" / "Sent").is_file() and (source / "old" / "log" / "Log.txt").is_file()
+        and (accumulator / INBOX).read_bytes() == MESSAGE__1 + MESSAGE__2 ,said)
+  with open(accumulator / INBOX ,"ab") as f:
+    f.write(b"From c@example.invalid\nSubject: three\n\nmessage 3\n")
+  said = Test.shell(SHELL__RESTORE)
+  check("no error at the prompt" ,Test.is__clean(said) and "\n  left" not in said ,said)
+  check("3  the Inbox appended to since, the restore gives back old/mail/Inbox, its content and time"
+        ,inbox.is_file() and inbox.read_bytes() == MESSAGE__1 and os.lstat(inbox).st_mtime_ns == time__before ,said)
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_prefix" ,__doc__ ,test))

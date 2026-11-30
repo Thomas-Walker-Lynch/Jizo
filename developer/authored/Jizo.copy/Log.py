@@ -18,7 +18,7 @@ PROGRESS__SECOND = 10
 
 PREVIEW_TAG = {
   "made": "would make" ,"wrote": "would write" ,"mounted": "would mount" ,"unmounted": "would unmount",
-  "linked": "would link" ,"unlinked": "would unlink" ,"deleted": "would delete",
+  "linked": "would link" ,"unlinked": "would unlink" ,"deleted": "would delete" ,"restored": "would restore",
 }
 
 
@@ -37,6 +37,10 @@ class Log:
     text = f"  {tag:<{TAG_WIDTH}}" + ("  " if len(tag) >= TAG_WIDTH else "") + subject
     if reason: text += f"  ({reason})"
     print(text)
+
+  def note(self ,tag ,text):
+    """A line saying more of the action before it; not counted."""
+    print(f"  {tag:<{TAG_WIDTH}}" + ("  " if len(tag) >= TAG_WIDTH else "") + text)
 
   def tally(self ,tag ,n=1):
     """Count an action that is not given a line of its own."""

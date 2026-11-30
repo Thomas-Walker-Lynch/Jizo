@@ -1,0 +1,140 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_group
+
+Test ls_group and make__list__group on fresh faux devices, then delete the
+test data. It runs in the tester role, under the tester's account.
+
+  1  ls_group finds the accumulator's groups: git, demo, outer and outer's
+     nested sub; makefile, tool, whose src/Makefile is tool's own
+  2  ls_group finds the source's groups: git, the eight working trees, lib
+     among them, a git project inside the makefile group tool; git-bare,
+     demo.git; hg, notes; makefile, build/tool, once
+  3  nothing inside .git is looked at: no group is found below one
+  4  make__list__group, given git and git-bare, lists the projects
+     ls_git_project lists
+
+It checks the session database itself, not only what the shell prints.
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_group run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+
+SHELL__GROUP = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_group_accumulator" ,"equivalence_class" ,"the groups on the accumulator, by type")
+ls_group("/mnt/Jizo/faux_accumulator" ,"list_group_accumulator")
+declare("list_group_source" ,"equivalence_class" ,"the groups on the source, by type")
+ls_group("/mnt/Jizo/faux_source" ,"list_group_source")
+declare("list_git-project_source" ,"path" ,"the git projects on the source, by ls_git_project")
+ls_git_project("/mnt/Jizo/faux_source" ,"list_git-project_source")
+declare("list_git-project_source_by-group" ,"path" ,"the git projects on the source, by ls_group")
+make__list__group("list_group_source" ,["git" ,"git-bare"] ,"list_git-project_source_by-group")
+Jizo.Variable.print("list_group_source")
+"""
+
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  def session():
+    return sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+
+  def groups(name ,prefix):
+    "key -> the set of paths of that class, each relative to the prefix"
+    found = {}
+    connection = session()
+    for key ,path in connection.execute(
+        "SELECT k.key ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__variable v ON v.id = e.variable"
+        " JOIN Jizo__member k ON k.variable = e.variable AND k.member = e.member WHERE v.name = ?" ,(name,)):
+      path = bytes(path).decode("utf-8" ,"backslashreplace")
+      found.setdefault(key ,set()).add(path[len(prefix):] if path.startswith(prefix) else path)
+    connection.close()
+    return found
+
+  def paths(name):
+    connection = session()
+    found = {bytes(p).decode() for (p,) in connection.execute(
+      "SELECT n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__variable v ON v.id = e.variable"
+      " WHERE v.name = ?" ,(name,))}
+    connection.close()
+    return found
+
+  print("test_group")
+  command("data_dealloc" ,"run")
+  command("faux_device" ,"make")
+  command("mount" ,"test" ,"faux_accumulator")
+  command("mount" ,"test" ,"faux_source" ,"read-only")
+  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+  said = command("Jizo_start" ,input=SHELL__GROUP)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+
+  accumulator = groups("list_group_accumulator" ,"home/Account-Tree/account-data/Thomas·developer/project/")
+  check("the accumulator's groups" ,accumulator == {"git": {"demo" ,"outer" ,"outer/sub"} ,"makefile": {"tool"}} ,repr(accumulator))
+  source = groups("list_group_source" ,"old/")
+  check("the source's groups" ,source == {
+    "git": {"git/demo-branch" ,"git/demo-diverged" ,"git/demo-dirty" ,"git/demo-old" ,"git/other" ,"git/outer"
+            ,"git/outer/sub" ,"git/worktree" ,"build/tool/lib"}
+    ,"git-bare": {"git/demo.git"} ,"hg": {"hg/notes"} ,"makefile": {"build/tool"}} ,repr(source))
+  check("no group is found inside a .git" ,not any("/.git" in p for c in list(accumulator.values()) + list(source.values()) for p in c))
+  check("make__list__group lists what ls_git_project lists"
+        ,paths("list_git-project_source_by-group") == paths("list_git-project_source")
+        ,repr(paths("list_git-project_source_by-group") ^ paths("list_git-project_source")))
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_group with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return test()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

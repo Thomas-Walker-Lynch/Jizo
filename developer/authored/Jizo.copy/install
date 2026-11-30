@@ -24,12 +24,16 @@ account can write, and checks that bindfs is installed, in /usr/bin or
 /usr/local/bin. It refuses
 an installation directory holding files it did not put there.
 
-Run it again after Jizo's mounting code changes. Nothing is installed for a
-test, which mounts under the tester's own account.
+Run it again after Jizo's mounting code changes. As promote does, it
+compares what it would install with what is installed, and writes only what
+differs: each file it installs is reported as Added, when it was not
+installed, or Updated, when its content, owner or mode differed, so the
+report says what changed. An unchanged file is not written. Nothing is
+installed for a test, which mounts under the tester's own account.
 
 Usage: install <command>
   help | -h | --help   print this message (also printed when given no arguments)
-  preview              say what would be installed, and install nothing
+  preview              say what would be added and updated, and install nothing
   run                  install, under root
   remove               remove what install put in /usr/local/lib/Jizo, under root
 
@@ -141,14 +145,45 @@ def bytes__install(data ,fpa__target ,mode):
   os.rename(tmp ,fpa__target)
 
 
+def bytes__installed(fpa__target):
+  "the installed file's bytes, owner, group and mode, or None when it is not installed"
+  try:
+    fd = os.open(fpa__target ,os.O_RDONLY | os.O_NOFOLLOW)
+  except FileNotFoundError:
+    return None
+  except OSError as error:
+    raise Refused(f"{fpa__target}: {error.strerror}")
+  try:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+      raise Refused(f"{fpa__target} is not a regular file")
+    with os.fdopen(fd ,"rb" ,closefd=False) as installed:
+      return installed.read() ,st.st_uid ,st.st_gid ,stat.S_IMODE(st.st_mode)
+  finally:
+    os.close(fd)
+
+def list__change():
+  "(target ,data ,mode ,label) for each file that differs from what is installed; label 'Added' or 'Updated'"
+  found = []
+  for source ,target ,mode ,is__command in list__source():
+    data = bytes__read(source)
+    if is__command: data = command__isolated(data ,source)
+    installed = bytes__installed(target)
+    if installed is None: found.append((target ,data ,mode ,"Added"))
+    elif installed != (data ,0 ,0 ,mode): found.append((target ,data ,mode ,"Updated"))
+  return found
+
+
 # --------------------------------------------------------------------------------
 # work functions
 
 def preview():
   check()
-  say(f"would install into {DIRPA__INSTALL}/, owned by root, the directory mode 755:")
-  for source ,target ,mode ,is__command in list__source():
-    say(f"  {target}  mode {mode:o}  from {source}" + ("  (run by /usr/bin/python3 -IB)" if is__command else ""))
+  list__found = list__change()
+  for target ,_ ,mode ,label in list__found:
+    say(f"would be {label.lower():<8}{target}  (mode {mode:o})")
+  if not list__found:
+    say("(info) nothing would change")
   return 0
 
 def run():
@@ -159,14 +194,16 @@ def run():
     DIRPA__INSTALL.mkdir(mode=0o700)
   os.chown(DIRPA__INSTALL ,0 ,0)
   os.chmod(DIRPA__INSTALL ,0o755)
-  for source ,target ,mode ,is__command in list__source():
-    data = bytes__read(source)
-    if is__command: data = command__isolated(data ,source)
+  list__found = list__change()
+  for target ,data ,mode ,label in list__found:
     bytes__install(data ,target ,mode)
-    say(f"installed {target}")
+    say(f"{label:<8}{target}")
   problem = root_chain__problem(DIRPA__INSTALL)
   if problem: raise Refused(problem)
-  say(f"root mounts with {DIRPA__INSTALL}/mount <storage> for <account> [read-only]")
+  if not list__found:
+    say("(info) nothing changed")
+  else:
+    say(f"root mounts with {DIRPA__INSTALL}/mount <storage> for <account> [read-only]")
   return 0
 
 def remove():

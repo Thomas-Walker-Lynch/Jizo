@@ -1,0 +1,238 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_procedure
+
+Test the whole procedure for clearing a source storage of what the
+accumulator already holds, on fresh faux devices, then delete the test
+data. It runs in the tester role, under the tester's account. It runs
+Jizo.Procedure.look, then Jizo.Procedure.delete, the procedure for a real
+drive, given the faux storages' names.
+
+The procedure:
+
+  1  find the groups on both storages: git projects, bare repositories, hg
+     repositories and makefile groups
+  2  sort the source's git projects against the accumulator's: subsumed,
+     subsuming, related and new; print the subsuming, related and new, and
+     the hg and makefile groups, for the administrator to look at
+  3  list the files of each storage, leaving out Jizo's data,
+     Account-Tree's files, and on the source every group; make the length
+     classes, the empty files among them, then the digest classes, and take
+     the accumulator's trash out of them, as a file in it is no witness;
+     find the source files that are older versions of accumulator files,
+     whose content starts a longer accumulator file of their name; look
+     into the source's zip and tar files; find each one's expansion on the
+     source, and which of the two is redundant; make the classes of the
+     archives' members against the accumulator; list the source's
+     distributions, releases and public clones, for the administrator to
+     confirm; and list the source's temporary nodes, outside the groups
+  4  preview the deletions, with the source mounted read-only
+  5  the source mounted read-write: delete an archive, or keep in it only
+     what was changed, when its expansion holds it, and an expansion in
+     part, its archive holding it; delete the subsumed git projects, then
+     the source files of the digest classes; print the source files left
+     whose content the accumulator has in its trash alone, for the
+     administrator; delete the older versions; delete the archives the
+     accumulator holds all of, and write again without what it holds those
+     it holds some of; delete the distributions the administrator
+     confirms, leaving out those given in drop__distribution, and the
+     temporary nodes, for good; then the
+     directories all that left empty
+
+Listing the files before the git projects are deleted lists the same files
+as after: the files of every group are left out, and the subsumed projects
+are groups.
+
+The checks:
+
+  1  steps 1 to 4 change nothing on the source
+  2  the lists for the administrator: subsuming demo-branch, demo-dirty and
+     outer/sub; related demo-diverged and outer; new other, and lib,
+     inside the makefile group; hg notes; makefile old/build/tool
+  3  the previews would delete the two subsumed projects and four files
+  4  what step 5 takes from the source is exactly: the projects demo-old and
+     demo.git, everything in them; the files a-copy.txt, big-copy.bin,
+     empty-too and n\\xe4me.txt; and the directories deep/1/2, deep/1, deep
+     and old/photo, left empty. Everything else is left, d.txt, unique.txt,
+     the symbolic link, the pipe, the stale Jizo data, the other projects
+     and the groups among it.
+  5  the accumulator is as it was, but for the session
+  6  the records: two projects, four files and four directories
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is deleted at the end, whatever
+happened.
+
+Usage: test_procedure run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import hashlib ,os ,stat ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+def snapshot(dirpa ,skip=None):
+  """
+  Each node under dirpa, by its path relative to dirpa as bytes: a regular
+  file's content digest, a symbolic link's target, or the kind of node.
+  Symbolic links are not followed; a directory named skip is left out.
+  """
+  root = os.fsencode(dirpa)
+  found = {}
+  for d ,list__dir ,list__file ,fd in os.fwalk(root ,follow_symlinks=False):
+    if skip is not None:
+      list__dir[:] = [n for n in list__dir if n != os.fsencode(skip)]
+    for name in list__dir + list__file:
+      path = os.path.relpath(d + b"/" + name ,root)
+      s = os.lstat(name ,dir_fd=fd)
+      if stat.S_ISREG(s.st_mode):
+        with open(os.open(name ,os.O_RDONLY ,dir_fd=fd) ,"rb") as f:
+          found[path] = "file " + hashlib.sha256(f.read()).hexdigest()
+      elif stat.S_ISLNK(s.st_mode): found[path] = "link " + os.fsdecode(os.readlink(name ,dir_fd=fd))
+      elif stat.S_ISDIR(s.st_mode): found[path] = "directory"
+      else: found[path] = "other"
+  return found
+
+
+# steps 1 to 4: looking, with the source mounted read-only; then step 5, deleting, with it read-write.
+# The lines are Jizo.Procedure's, the same a real drive runs.
+SHELL__LOOK = """\
+Jizo.Procedure.look("faux_accumulator" ,"faux_source")
+"""
+
+# the distributions the administrator does not confirm, given by path, in the line DROP__DISTRIBUTION is
+DROP__DISTRIBUTION = "drop__distribution = []"
+
+SHELL__DELETE = """\
+drop__distribution = []
+Jizo.Procedure.delete("faux_accumulator" ,"faux_source" ,drop__distribution=drop__distribution)
+"""
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  source = data / "mnt" / "Jizo" / "faux_source"
+  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
+  path__session = accumulator / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  def list__head(name):
+    "the path of the first node of each member of the variable, as text"
+    connection = sqlite3.connect(path__session)
+    found = [bytes(r[0]).decode("utf-8" ,"backslashreplace") for r in connection.execute(
+      "SELECT n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__variable v ON v.id = e.variable"
+      " WHERE v.name = ? AND e.position = 0 ORDER BY e.member" ,(name,))]
+    connection.close()
+    return found
+
+  def is__clean(said):
+    return "error:" not in said and "Traceback" not in said
+
+  print("test_procedure")
+  command("data_dealloc" ,"run")
+  command("faux_device" ,"make")
+  command("mount" ,"test" ,"faux_accumulator")
+  command("mount" ,"test" ,"faux_source" ,"read-only")
+  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+  source__before = snapshot(source)
+  accumulator__before = snapshot(accumulator ,skip="Jizo_archive-tool_data")
+
+  print("steps 1 to 4  the groups, the git projects sorted, the classes, the previews; the source read-only")
+  said = shell(SHELL__LOOK)
+  check("no error at the prompt" ,is__clean(said) ,said)
+  check("1  nothing on the source is changed" ,snapshot(source) == source__before)
+  check("2  subsuming: demo-branch, demo-dirty, outer/sub" ,sorted(list__head("list_git-project_subsuming"))
+        == ["old/git/demo-branch" ,"old/git/demo-dirty" ,"old/git/outer/sub"] ,repr(list__head("list_git-project_subsuming")))
+  check("2  related: demo-diverged, outer" ,sorted(list__head("list_git-project_related"))
+        == ["old/git/demo-diverged" ,"old/git/outer"] ,repr(list__head("list_git-project_related")))
+  check("2  new: other, and lib in the makefile group old/build/tool" ,sorted(list__head("list_git-project_new"))
+        == ["old/build/tool/lib" ,"old/git/other"] ,repr(list__head("list_git-project_new")))
+  check("2  hg: notes; makefile: old/build/tool" ,list__head("list_hg_source") == ["old/hg/notes"]
+        and list__head("list_makefile_source") == ["old/build/tool"]
+        ,repr((list__head("list_hg_source") ,list__head("list_makefile_source"))))
+  check("2  the lists are printed for the administrator" ,all(f"/mnt/Jizo/faux_source/{p}" in said for p in
+        ("old/git/demo-branch" ,"old/git/demo-diverged" ,"old/git/other" ,"old/hg/notes" ,"old/build/tool")) ,said)
+  check("3  the previews would delete two projects and four files" ,said.count("\n  would delete") == 6 ,said)
+
+  print("step 5  the source mounted read-write: delete")
+  command("unmount" ,"test" ,"faux_source")
+  command("mount" ,"test" ,"faux_source")
+  said = shell(SHELL__DELETE)
+  check("no error at the prompt" ,is__clean(said) ,said)
+  after = snapshot(source)
+  removed = set(source__before) - set(after)
+  expected = {p for p in source__before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
+  expected |= {b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"
+               ,b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo"}
+  check("4  exactly the subsumed projects, the four files and the four directories are taken"
+        ,removed == expected ,repr(sorted(removed ^ expected)))
+  check("4  everything else is left as it was, the dangling link among it"
+        ,all(after.get(p) == v for p ,v in source__before.items() if p not in expected)
+        and set(after) <= set(source__before) ,repr(sorted(p for p ,v in after.items() if source__before.get(p) != v)))
+  check("5  the accumulator is as it was, but for the session"
+        ,snapshot(accumulator ,skip="Jizo_archive-tool_data") == accumulator__before)
+  check("6  the records: two projects, four files and four directories"
+        ,sorted(list__head("list_git-project_deleted")) == ["old/git/demo-old" ,"old/git/demo.git"]
+        and len(list__head("list_file_deleted")) == 4
+        and sorted(list__head("list_directory_deleted")) == ["deep" ,"deep/1" ,"deep/1/2" ,"old/photo"]
+        ,repr((list__head("list_git-project_deleted") ,list__head("list_file_deleted") ,list__head("list_directory_deleted"))))
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_procedure with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return test()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is deleted whatever happened, so no view is left mounted
+    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

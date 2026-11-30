@@ -1,0 +1,251 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_file_delete
+
+Test file__delete and directory__delete_empty on fresh faux devices, then
+delete the test data. It runs in the tester role, under the tester's
+account.
+
+  1  each storage is listed, leaving out Jizo's data, Account-Tree's files
+     and the groups; the length classes are made with the empty files, and
+     the digest classes: big.bin with big-copy.bin, a.txt with a-copy.txt,
+     b.txt with n\\xe4me.txt, and the accumulator's empty with empty-too
+  2  with the source mounted read-only, a preview names the four source
+     files, and the deletion deletes none, saying the storage is read-only
+  3  the source mounted read-write, the deletion deletes the four, and
+     leaves d.txt and unique.txt, of the same length as a deleted file or of
+     no class, and every accumulator file
+  4  the record: the variable deleted holds each file deleted, then the
+     accumulator files of its class with the same content
+  5  resumed after an interruption between a deletion and its record: the
+     three recorded are not tried again, the fourth, gone, is recorded, and
+     the record is as it was
+  6  a preview of the cleanup names deep/1/2, deep/1, deep and old/photo,
+     and removes nothing; the cleanup removes them, each before the
+     directory holding it, records them, and leaves
+     old, which holds more, and old/empty-before, empty before any deletion
+
+It checks the storage and the session database themselves, not only what
+the shell prints. Each check prints PASS or FAIL; the exit status is 0 when
+every check passes, and 1 otherwise. The test data is deleted at the end,
+whatever happened.
+
+Usage: test_file_delete run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import hashlib ,os ,re ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+def tally(said ,text):
+  "the counts the shell's summaries give for text, in order"
+  return [int(n) for n in re.findall(rf"^ +(\d+)  {re.escape(text)}$" ,said ,re.M)]
+
+
+SHELL__CLASS = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_special_accumulator" ,"path" ,"Jizo's data and Account-Tree's files on the accumulator")
+ls_Jizo_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
+ls_AccountTree_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
+declare("list_group_source" ,"equivalence_class" ,"the groups on the source, by type")
+ls_group("/mnt/Jizo/faux_source" ,"list_group_source")
+declare("list_special_source" ,"path" ,"Jizo's data and the groups on the source")
+ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special_source")
+make__list__group("list_group_source" ,["git" ,"git-bare" ,"hg" ,"makefile"] ,"list_special_source")
+declare("list_file-metadata_accumulator" ,"ls_l" ,"every file on the accumulator, but its special files")
+ls("/mnt/Jizo/faux_accumulator" ,"list_file-metadata_accumulator" ,exclude="list_special_accumulator")
+declare("list_file-metadata_source" ,"ls_l" ,"every file on the source, but its special files")
+ls("/mnt/Jizo/faux_source" ,"list_file-metadata_source" ,exclude="list_special_source")
+declare("list_class_length" ,"equivalence_class" ,"accumulator and source files of each length they share, empty files among them")
+make__class__length("list_file-metadata_accumulator" ,"list_file-metadata_source" ,"list_class_length" ,empty=True)
+declare("list_class_sha256" ,"equivalence_class" ,"accumulator and source files of each content they share")
+make__class__sha256("list_class_length" ,"list_class_sha256")
+declare("list_file_deleted" ,"path" ,"the source files deleted, each with the accumulator file holding its content")
+file__delete("list_class_sha256" ,"list_file_deleted" ,preview=True)
+file__delete("list_class_sha256" ,"list_file_deleted")
+"""
+
+SHELL__DELETE = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+file__delete("list_class_sha256" ,"list_file_deleted")
+"""
+
+SHELL__RESUME = """\
+Jizo.Variable.resume("list_file_deleted")
+"""
+
+SHELL__DIRECTORY = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+declare("list_directory_deleted" ,"path" ,"the source directories the deletions left empty, removed")
+directory__delete_empty("list_file_deleted" ,"list_directory_deleted" ,preview=True)
+"""
+
+SHELL__DIRECTORY_RUN = """\
+Shell.Scope.insert(-1 ,Jizo.Operation)
+directory__delete_empty("list_file_deleted" ,"list_directory_deleted")
+Jizo.Variable.print("list_directory_deleted")
+"""
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  source = data / "mnt" / "Jizo" / "faux_source"
+  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
+  path__session = accumulator / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
+  name__latin1 = os.fsdecode(b"n\xe4me.txt")
+  list__deleted = [source / "old" / "photo" / "a-copy.txt" ,source / "deep" / "1" / "2" / "big-copy.bin"
+                   ,source / "old" / "misc" / "empty-too" ,source / "old" / "misc" / name__latin1]
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  def record(name):
+    "the members of the variable: each a list of (storage name ,path), in order"
+    connection = sqlite3.connect(path__session)
+    found = {}
+    for member ,storage ,path in connection.execute(
+        "SELECT e.member ,s.name ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
+        " JOIN Jizo__storage s ON s.id = n.storage JOIN Jizo__variable v ON v.id = e.variable"
+        " WHERE v.name = ? ORDER BY e.member ,e.position" ,(name,)):
+      found.setdefault(member ,[]).append((storage ,bytes(path)))
+    connection.close()
+    return [found[m] for m in sorted(found)]
+
+  def accumulator__snapshot():
+    "each accumulator file but the session's, with a digest of its content"
+    found = {}
+    for root ,_ ,list__file in os.walk(accumulator):
+      for name in list__file:
+        p = Path(root) / name
+        if "Jizo_archive-tool_data" in p.parts: continue
+        found[p] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return found
+
+  print("test_file_delete")
+  command("data_dealloc" ,"run")
+  command("faux_device" ,"make")
+  (data / "dev" / "mapper" / "faux_source" / "old" / "empty-before").mkdir()
+  command("mount" ,"test" ,"faux_accumulator")
+  command("mount" ,"test" ,"faux_source" ,"read-only")
+  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+  snapshot = accumulator__snapshot()
+
+  print("1, 2  the classes, with the empty files; preview, and delete from a read-only source")
+  said = shell(SHELL__CLASS)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  check("the preview would delete the four source files" ,said.count("\n  would delete") == 4 ,said)
+  check("a read-only source deletes nothing, and says why" ,said.count("mounted read-only") == 4
+        and all(p.exists() for p in list__deleted) ,said)
+
+  print("3, 4  the source mounted read-write: delete, and the record")
+  command("unmount" ,"test" ,"faux_source")
+  command("mount" ,"test" ,"faux_source")
+  said = shell(SHELL__DELETE)
+  check("the four are deleted" ,not any(os.path.lexists(p) for p in list__deleted)
+        and said.count("\n  deleted ") == 4 ,said)
+  check("d.txt and unique.txt are left" ,(source / "old" / "misc" / "d.txt").is_file()
+        and (source / "old" / "misc" / "unique.txt").is_file() ,said)
+  check("every accumulator file is left, as it was" ,accumulator__snapshot() == snapshot)
+  deleted = record("list_file_deleted")
+  path__home = b"home/Account-Tree/account-data/"
+  witness = {b"deep/1/2/big-copy.bin": path__home + "Thomas·archive/photo/big.bin".encode()
+             ,b"old/misc/empty-too": path__home + "Thomas·developer/project/empty".encode()
+             ,b"old/misc/n\xe4me.txt": path__home + "Thomas·archive/photo/b.txt".encode()
+             ,b"old/photo/a-copy.txt": path__home + "Thomas·archive/photo/a.txt".encode()}
+  check("the record holds each file deleted, then the accumulator files of its content"
+        ,sorted(m[0][1] for m in deleted) == sorted(witness)
+        and all(m[0][0] == "faux_source" and len(m) >= 2 and all(w[0] == "faux_accumulator" for w in m[1:])
+                and ("faux_accumulator" ,witness[m[0][1]]) in m[1:] for m in deleted)
+        ,repr(deleted))
+
+  print("5  resumed after an interruption between a deletion and its record")
+  connection = sqlite3.connect(path__session)
+  id = connection.execute("SELECT MAX(e.operation) FROM Jizo__element e JOIN Jizo__variable v ON v.id = e.variable"
+                          " WHERE v.name = 'list_file_deleted'").fetchone()[0]
+  member__last = connection.execute("SELECT MAX(member) FROM Jizo__element WHERE operation = ?" ,(id,)).fetchone()[0]
+  connection.execute("DELETE FROM Jizo__element WHERE operation = ? AND member = ?" ,(id ,member__last))
+  connection.execute("UPDATE Jizo__operation SET state = 'running' ,finished = NULL WHERE id = ?" ,(id,))
+  connection.commit()
+  connection.close()
+  said = shell(SHELL__RESUME)
+  check("the three recorded are not tried again" ,tally(said ,"deleted before this was resumed") == [3] ,said)
+  check("the fourth, gone, is recorded as deleted" ,said.count("recorded as deleted") == 1 ,said)
+  check("the record is as it was" ,sorted(map(tuple ,record("list_file_deleted"))) == sorted(map(tuple ,deleted))
+        ,repr(record("list_file_deleted")))
+
+  print("6  the directories left empty")
+  said = shell(SHELL__DIRECTORY)
+  list__directory = [b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo"]
+  check("the preview names deep/1/2, deep/1, deep and old/photo"
+        ,sorted(re.findall(r"would delete +/mnt/Jizo/faux_source/(\S+)/$" ,said ,re.M)) == sorted(p.decode() for p in list__directory)
+        ,said)
+  check("the preview removes nothing" ,(source / "deep" / "1" / "2").is_dir() and (source / "old" / "photo").is_dir())
+  said = shell(SHELL__DIRECTORY_RUN)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  check("deep and old/photo are removed" ,not (source / "deep").exists() and not (source / "old" / "photo").exists() ,said)
+  check("old, holding more, and old/empty-before, empty before, are left"
+        ,(source / "old" / "misc").is_dir() and (source / "old" / "empty-before").is_dir() ,said)
+  removed = [m[0][1] for m in record("list_directory_deleted") if m[0][0] == "faux_source"]
+  check("the record holds the four, each before the directory holding it"
+        ,sorted(removed) == sorted(list__directory)
+        and removed.index(b"deep/1/2") < removed.index(b"deep/1") < removed.index(b"deep")
+        ,repr(record("list_directory_deleted")))
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_file_delete with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    return test()
+  except TestError as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is deleted whatever happened, so no view is left mounted
+    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())
