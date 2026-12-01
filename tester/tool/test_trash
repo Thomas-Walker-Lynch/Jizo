@@ -3,27 +3,27 @@
 """
 test_trash
 
-Test that a file in the accumulator's trash is no witness, on fresh faux
-devices with files of this test's own added, then delete the test data. It
+Test that a file in the corpus's trash is no representative, on fresh faux
+devices with files of this test's own added, then clecate the test data. It
 runs the procedure of test_procedure. It runs in the tester role, under the
 tester's account.
 
-Added to the accumulator: in Thomas·developer's home trash,
+Added to the corpus: in Thomas·developer's home trash,
 .local/share/Trash/files/note-old.txt; in .Trash-1000 at the root,
 files/both.txt, a copy of Thomas·archive/kept/both.txt. Added to the
-source: old/misc2/trash-match.txt, the content of note-old.txt, and
+retired: old/misc2/trash-match.txt, the content of note-old.txt, and
 old/misc2/both-copy.txt, the content of both.txt.
 
   1  ls_Trash_special lists the two trash directories
-  2  trash-match.txt, whose content the accumulator has in its trash alone,
-     is left on the source, and is in the list for the administrator, with
+  2  trash-match.txt, whose content the corpus has in its trash alone,
+     is left on the retired archive, and is in the list for the administrator, with
      the trash file
-  3  both-copy.txt is deleted, its witness kept/both.txt, not the trash's
+  3  both-copy.txt is clecated, its representative kept/both.txt, not the trash's
      copy
-  4  the accumulator's trash is left as it was
+  4  the corpus's trash is left as it was
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_trash run
@@ -40,42 +40,42 @@ TRASH__HOME = f"{HOME}/Thomas·developer/.local/share/Trash"
 
 
 def fixture(device):
-  accumulator ,source = device / "faux_accumulator" ,device / "faux_source"
-  Test.file__write(accumulator / TRASH__HOME / "files" / "note-old.txt" ,b"only in the trash\n")
-  Test.file__write(accumulator / ".Trash-1000" / "files" / "both.txt" ,b"in the trash, and kept\n")
-  Test.file__write(accumulator / HOME / "Thomas·archive" / "kept" / "both.txt" ,b"in the trash, and kept\n")
-  Test.file__write(source / "old" / "misc2" / "trash-match.txt" ,b"only in the trash\n")
-  Test.file__write(source / "old" / "misc2" / "both-copy.txt" ,b"in the trash, and kept\n")
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  Test.file__write(corpus / TRASH__HOME / "files" / "note-old.txt" ,b"only in the trash\n")
+  Test.file__write(corpus / ".Trash-1000" / "files" / "both.txt" ,b"in the trash, and kept\n")
+  Test.file__write(corpus / HOME / "Thomas·archive" / "kept" / "both.txt" ,b"in the trash, and kept\n")
+  Test.file__write(retired / "old" / "misc2" / "trash-match.txt" ,b"only in the trash\n")
+  Test.file__write(retired / "old" / "misc2" / "both-copy.txt" ,b"in the trash, and kept\n")
 
 def test():
   data = Test.dirpa__tester() / "data"
-  source = data / "mnt" / "Jizo" / "faux_source"
-  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus"
   module = Test.procedure()
   check = Test.Check()
   print("test_trash")
   Test.setup(fixture)
-  trash__before = module.snapshot(accumulator / ".Trash-1000") ,module.snapshot(accumulator / TRASH__HOME)
+  trash__before = module.snapshot(corpus / ".Trash-1000") ,module.snapshot(corpus / TRASH__HOME)
 
   said = Test.shell(module.SHELL__LOOK)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  trash = sorted(m[0][0][1] for m in Test.members("list_trash_accumulator"))
+  trash = sorted(m[0][0][1] for m in Test.members("list_ephemeral_corpus"))
   check("1  ls_Trash_special lists the two trash directories" ,trash == [".Trash-1000" ,TRASH__HOME] ,repr(trash))
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE)
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  review = Test.members("list_class_trash")
+  review = Test.members("list_class_ephemeral")
   check("2  trash-match.txt is left, and listed for the administrator with the trash file"
-        ,(source / "old" / "misc2" / "trash-match.txt").is_file()
-        and review == [[[("faux_accumulator" ,f"{TRASH__HOME}/files/note-old.txt")] ,[("faux_source" ,"old/misc2/trash-match.txt")]]]
-        and "/mnt/Jizo/faux_source/old/misc2/trash-match.txt" in said ,repr(review))
-  deleted = [m[0] for m in Test.members("list_file_deleted") if m[0][0] == ("faux_source" ,"old/misc2/both-copy.txt")]
-  check("3  both-copy.txt is deleted, its witness kept/both.txt and not the trash's copy"
-        ,not (source / "old" / "misc2" / "both-copy.txt").exists()
-        and deleted == [[("faux_source" ,"old/misc2/both-copy.txt") ,("faux_accumulator" ,f"{HOME}/Thomas·archive/kept/both.txt")]]
-        ,repr(deleted))
-  check("4  the accumulator's trash is as it was"
-        ,(module.snapshot(accumulator / ".Trash-1000") ,module.snapshot(accumulator / TRASH__HOME)) == trash__before)
+        ,(retired / "old" / "misc2" / "trash-match.txt").is_file()
+        and review == [[[("faux_corpus" ,f"{TRASH__HOME}/files/note-old.txt")] ,[("faux_retired" ,"old/misc2/trash-match.txt")]]]
+        and "/mnt/Jizo/faux_retired/old/misc2/trash-match.txt" in said ,repr(review))
+  clecated = [m[0] for m in Test.members("list_file_clecated") if m[0][0] == ("faux_retired" ,"old/misc2/both-copy.txt")]
+  check("3  both-copy.txt is clecated, its representative kept/both.txt and not the trash's copy"
+        ,not (retired / "old" / "misc2" / "both-copy.txt").exists()
+        and clecated == [[("faux_retired" ,"old/misc2/both-copy.txt") ,("faux_corpus" ,f"{HOME}/Thomas·archive/kept/both.txt")]]
+        ,repr(clecated))
+  check("4  the corpus's trash is as it was"
+        ,(module.snapshot(corpus / ".Trash-1000") ,module.snapshot(corpus / TRASH__HOME)) == trash__before)
   return check.summary()
 
 if __name__ == "__main__":

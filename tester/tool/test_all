@@ -13,17 +13,26 @@ The tests, in the order run:
 
   test_group        ls_group and make__list__group
   test_class        the length and digest classes, and make__class__exclude
-  test_git_delete   sorting the git projects, and git_project__delete
-  test_file_delete  file__delete and directory__delete_empty
-  test_procedure    the whole procedure for clearing a source storage
-  test_restore      undoing the procedure's deletions, with deletion__restore
-  test_trash        the accumulator's trash, which is no witness
-  test_prefix       older versions: source files that start an accumulator file
-  test_temporary    temporary files, deleted for good
-  test_archive      archives: looked into, thinned of what the accumulator holds, and restored
-  test_expansion    an archive and its expansion on the source
-  test_distribution releases and public clones, confirmed, then deleted for good
-  test_report       Jizo.Report: state, history and reduction
+  test_git_clecate   sorting the git projects, and git_project__clecate
+  test_submodule_clecate
+                     submodules clecated with their repositories, and restored
+  test_file_clecate  file__clecate and directory__clecate_empty
+  test_procedure    the whole procedure for clearing a retired storage
+  test_restore      undoing the procedure's clecates, with Archive.Record.restore
+  test_trash        the corpus's trash, which is no representative
+  test_prefix       older versions: retired files that start a corpus file
+  test_temporary    temporary files, clecated for good
+  test_archive      archives: looked into, thinned of what the corpus holds, and restored
+  test_expansion    an archive and its expansion on the retired archive
+  test_distribution releases and public clones, confirmed, then clecated for good
+  test_report       Archive.Report: state, history and reduction
+  test_out          a work function prints only when its caller gives it an out that prints
+  test_retired_reduce Archive.Procedure.retired__reduce: the whole reduction of a retired archive
+  test_retired_reduce_resume
+                     retired__reduce interrupted in its look step, then carried on
+  test_reduce_project
+                     Archive.Reduce.clecate_represented_project: alone, and as a line of
+                     retired__reduce; a holder in a cache is no representative
 
 Usage: test_all run
 
@@ -32,10 +41,12 @@ Usage: test_all run
 """
 
 import os ,re ,subprocess ,sys
+import Test
 from pathlib import Path
 
-LIST__TEST = ["test_group" ,"test_class" ,"test_git_delete" ,"test_file_delete" ,"test_procedure" ,"test_restore"
-              ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report"]
+LIST__TEST = ["test_group" ,"test_class" ,"test_git_clecate" ,"test_submodule_clecate" ,"test_file_clecate" ,"test_procedure" ,"test_restore"
+              ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report" ,"test_out"
+              ,"test_retired_reduce" ,"test_retired_reduce_resume" ,"test_reduce_project"]
 
 
 class TestError(Exception):
@@ -68,7 +79,7 @@ def all__run():
   print("test_all summary:")
   for name ,status ,passed ,failed in list__result:
     result = "PASS" if status == 0 else "FAIL"
-    print(f"  {result}  {name:<18}{passed:>4} passed {failed:>4} failed" + ("" if status == 0 or failed else f"  (stopped, exit status {status})"))
+    print(f"  {result}  {name:<26}{passed:>4} passed {failed:>4} failed" + ("" if status == 0 or failed else f"  (stopped, exit status {status})"))
   count__fail = sum(1 for r in list__result if r[1] != 0)
   print(f"{len(list__result) - count__fail} of {len(list__result)} tests passed")
   return 0 if count__fail == 0 else 1
@@ -86,8 +97,9 @@ def CLI(argv=None):
     print("Error: run test_all with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
+    Test.PATH__check()
     return all__run()
-  except TestError as error:
+  except (TestError ,Test.TestError) as error:
     print(f"Error: {error}" ,file=sys.stderr)
     return 1
 

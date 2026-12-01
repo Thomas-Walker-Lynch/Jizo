@@ -1,0 +1,109 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_reduce_project
+
+Test Archive.Reduce.clecate_represented_project, alone and as a line of
+retired__reduce, on fresh faux devices, then clecate the test data. It runs in
+the tester role, under the tester's account.
+
+The corpus is given a copy of the retired archive's project other in a cache,
+Thomas·Internet/.cache/other, so other is subsumed, its one holder in a
+cache; demo-old and demo.git are subsumed by Thomas·developer/project/demo.
+An ls is left running, as one interrupted is, before the reduction runs.
+
+  1  before the look has made the subsumed list, the reduction is refused,
+     naming what it reads
+  2  the look of retired__reduce runs the reduction's look: other is listed
+     unrepresented, held only in a cache, and the preview clecates demo-old and
+     demo.git alone; nothing on the retired archive changes
+  3  with an ls left running that is no line's, the reduction alone, the
+     retired read-only, finds its look done, and refuses to clecate
+  4  the retired archive read-write, it clecates demo-old and demo.git, records them,
+     and leaves other
+  5  called again, it says it is done, and does nothing
+  6  retired__reduce's clecate step finds the reduction done, and finishes;
+     other is there still
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_reduce_project run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import shutil ,sys
+import Test
+
+INTERNET = "home/Account-Tree/account-data/Thomas·Internet"
+REDUCE = 'Archive.Reduce.clecate_represented_project("faux_corpus" ,"faux_retired"{})\n'
+RETIRED__REDUCE = 'Archive.Procedure.retired__reduce("faux_corpus" ,"faux_retired"{})\n'
+STRAY = """\
+import Session ,Operation ,Variable
+db = Session.db__required()
+Archive.Variable.declare("list_stray" ,"ls_l" ,"left running, as an interrupted ls is")
+db.begin(); Operation.start(db ,"ls" ,Variable.id__of(db ,"list_stray") ,["/mnt/Jizo/faux_corpus" ,"list_stray"]); db.commit()
+Archive.Report.state()
+"""
+
+def fixture(device):
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  shutil.copytree(retired / "old" / "git" / "other" ,corpus / INTERNET / ".cache" / "other" ,symlinks=True)
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  git = retired / "old" / "git"
+  check = Test.Check()
+  print("test_reduce_project")
+  Test.setup(fixture)
+  before = Test.snapshot(retired)
+
+  said = Test.shell(REDUCE.format(" ,preview=True"))
+  check("1  refused before the look, naming what it reads"
+        ,"clecate_represented_project reads list_git-project_subsumed, list_git-project_unrepresented, list_ephemeral_corpus" in said ,said[-1500:])
+
+  said = Test.shell(RETIRED__REDUCE.format(" ,preview=True"))
+  check("2  the look runs the reduction's look" ,Test.is__clean(said)
+        and "procedure> clecate_represented_project(\"faux_corpus\" ,\"faux_retired\" ,suffix='' ,preview=True)" in said
+        and "clecate_represented_project  faux_retired, by faux_corpus: the look step" in said ,said[-3000:])
+  check("2  other is unrepresented, held only in a cache"
+        ,"unrepresented   /mnt/Jizo/faux_retired/old/git/other" in said and "is in the trash or a cache" in said ,said[-3000:])
+  represented = [[path for part in member for _ ,path in part] for member in Test.members("list_git-project_represented")]
+  check("2  the represented list is demo-old and demo.git, each with demo as its representative"
+        ,sorted(m[0] for m in represented) == ["old/git/demo-old" ,"old/git/demo.git"]
+        and all(m[1:] == ["home/Account-Tree/account-data/Thomas·developer/project/demo"] for m in represented)
+        ,repr(represented))
+  check("2  the preview clecates demo-old and demo.git alone" ,said.count("would clecate   /mnt/Jizo/faux_retired/old/git/") == 2
+        and "would clecate   /mnt/Jizo/faux_retired/old/git/other" not in said ,said[-3000:])
+  check("2  nothing on the retired archive changes" ,Test.snapshot(retired) == before)
+
+  said = Test.shell(STRAY + REDUCE.format(""))
+  check("3  an ls is left running" ,"left running" in said and "list_stray" in said ,said[-2000:])
+  check("3  the reduction alone finds its look done, and refuses to clecate on a read-only retired"
+        ,"is mounted read-only; to clecate, mount it read-write" in said and (git / "demo-old").is_dir() ,said[-1500:])
+
+  Test.retired__read_write()
+  said = Test.shell(REDUCE.format(""))
+  check("4  it clecates demo-old and demo.git, and leaves other"
+        ,Test.is__clean(said) and not (git / "demo-old").exists() and not (git / "demo.git").exists()
+        and (git / "other" / ".git").is_dir() ,said[-2500:])
+  check("4  each is recorded in list_git-project_clecated" ,len(Test.members("list_git-project_clecated")) == 2)
+
+  said = Test.shell(REDUCE.format(""))
+  check("5  called again, it is done" ,"clecate_represented_project  faux_retired: done before" in said
+        and "procedure>" not in said ,said[-1500:])
+
+  said = Test.shell(RETIRED__REDUCE.format(""))
+  check("6  the clecate step finds the reduction done, and finishes"
+        ,Test.is__clean(said) and "clecate_represented_project  faux_retired: done before" in said
+        and "reduction" in said.lower() ,said[-3000:])
+  check("6  other is there still" ,(git / "other" / ".git").is_dir())
+
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_reduce_project" ,__doc__ ,test))

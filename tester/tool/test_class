@@ -4,14 +4,14 @@
 test_class
 
 Test make__class__length and make__class__sha256 on fresh faux devices,
-then delete the test data. It runs in the tester role, under the tester's
+then clecate the test data. It runs in the tester role, under the tester's
 account.
 
   1  each storage is listed, leaving out a special list made by appending
      Jizo's data, Account-Tree's files, the git projects, and the makefile
      groups ls_group finds
   2  the length classes: 1048576, big.bin with big-copy.bin; and 6, the
-     accumulator's a.txt, b.txt and c.txt with the source's a-copy.txt,
+     corpus's a.txt, b.txt and c.txt with the retired archive's a-copy.txt,
      d.txt and n\\xe4me.txt; no empty file, largest first
   3  the digest classes: big.bin with big-copy.bin, a.txt with a-copy.txt,
      b.txt with n\\xe4me.txt; c.txt and d.txt, of the same length and other
@@ -26,7 +26,7 @@ account.
 
 It checks the session database itself, not only what the shell prints.
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_class run
@@ -37,6 +37,7 @@ Usage: test_class run
 
 import os ,re ,sqlite3 ,subprocess ,sys
 from pathlib import Path
+import Test
 
 
 class TestError(Exception):
@@ -62,62 +63,68 @@ def shell(text):
 
 
 SHELL__CLASS = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_special_accumulator" ,"path" ,"Jizo's data, Account-Tree's files and the git projects on the accumulator")
-ls_Jizo_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
-ls_AccountTree_special("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
-ls_git_project("/mnt/Jizo/faux_accumulator" ,"list_special_accumulator")
-declare("list_group_accumulator" ,"equivalence_class" ,"the groups on the accumulator, by type")
-ls_group("/mnt/Jizo/faux_accumulator" ,"list_group_accumulator")
-make__list__group("list_group_accumulator" ,"makefile" ,"list_special_accumulator")
-declare("list_special_source" ,"path" ,"Jizo's data, the git projects and the makefile groups on the source")
-ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special_source")
-ls_git_project("/mnt/Jizo/faux_source" ,"list_special_source")
-declare("list_group_source" ,"equivalence_class" ,"the groups on the source, by type")
-ls_group("/mnt/Jizo/faux_source" ,"list_group_source")
-make__list__group("list_group_source" ,"makefile" ,"list_special_source")
-declare("list_file-metadata_accumulator" ,"ls_l" ,"every file on the accumulator, but its special files")
-ls("/mnt/Jizo/faux_accumulator" ,"list_file-metadata_accumulator" ,exclude="list_special_accumulator")
-declare("list_file-metadata_source" ,"ls_l" ,"every file on the source, but its special files")
-ls("/mnt/Jizo/faux_source" ,"list_file-metadata_source" ,exclude="list_special_source")
-declare("list_class_length" ,["equivalence_class" ,"ls_l"] ,"accumulator and source files of each length they share")
-make__class__length("list_file-metadata_accumulator" ,"list_file-metadata_source" ,"list_class_length")
-declare("list_class_sha256" ,"equivalence_class" ,"accumulator and source files of each content they share")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_special_corpus" ,"path" ,"Jizo's data, Account-Tree's files and the git projects on the corpus")
+ls_Jizo_special("/mnt/Jizo/faux_corpus" ,"list_special_corpus")
+ls_AccountTree_special("/mnt/Jizo/faux_corpus" ,"list_special_corpus")
+ls_git_project("/mnt/Jizo/faux_corpus" ,"list_special_corpus")
+Archive.Variable.declare("list_group_corpus" ,"equivalence_class" ,"the groups on the corpus, by type")
+ls_group("/mnt/Jizo/faux_corpus" ,"list_group_corpus")
+make__list__group("list_group_corpus" ,"makefile" ,"list_special_corpus")
+Archive.Variable.declare("list_special_retired" ,"path" ,"Jizo's data, the git projects and the makefile groups on the retired archive")
+ls_Jizo_special("/mnt/Jizo/faux_retired" ,"list_special_retired")
+ls_git_project("/mnt/Jizo/faux_retired" ,"list_special_retired")
+Archive.Variable.declare("list_group_retired" ,"equivalence_class" ,"the groups on the retired archive, by type")
+ls_group("/mnt/Jizo/faux_retired" ,"list_group_retired")
+make__list__group("list_group_retired" ,"makefile" ,"list_special_retired")
+Archive.Variable.declare("list_file-metadata_corpus" ,"ls_l" ,"every file on the corpus, but its special files")
+ls("/mnt/Jizo/faux_corpus" ,"list_file-metadata_corpus" ,exclude="list_special_corpus")
+Archive.Variable.declare("list_file-metadata_retired" ,"ls_l" ,"every file on the retired archive, but its special files")
+ls("/mnt/Jizo/faux_retired" ,"list_file-metadata_retired" ,exclude="list_special_retired")
+Archive.Variable.declare("list_class_length" ,["equivalence_class" ,"ls_l"] ,"corpus and retired files of each length they share")
+make__class__length("list_file-metadata_corpus" ,"list_file-metadata_retired" ,"list_class_length")
+Archive.Variable.declare("list_class_sha256" ,"equivalence_class" ,"corpus and retired files of each content they share")
 make__class__sha256("list_class_length" ,"list_class_sha256")
-declare("list_class_sha256_again" ,"equivalence_class" ,"the same, made again")
+Archive.Variable.declare("list_class_sha256_again" ,"equivalence_class" ,"the same, made again")
 make__class__sha256("list_class_length" ,"list_class_sha256_again")
-Jizo.Variable.print("list_class_length")
-Jizo.Variable.print("list_class_sha256")
+Archive.Variable.print("list_class_length")
+Archive.Variable.print("list_class_sha256")
 """
 
 SHELL__EXCLUDE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_special-not-git_accumulator" ,"path" ,"Jizo's data and Account-Tree's files on the accumulator")
-ls_Jizo_special("/mnt/Jizo/faux_accumulator" ,"list_special-not-git_accumulator")
-ls_AccountTree_special("/mnt/Jizo/faux_accumulator" ,"list_special-not-git_accumulator")
-declare("list_special-not-git_source" ,"path" ,"Jizo's data on the source")
-ls_Jizo_special("/mnt/Jizo/faux_source" ,"list_special-not-git_source")
-declare("list_file-metadata-with-git_accumulator" ,"ls_l" ,"every file on the accumulator, git projects' among them")
-ls("/mnt/Jizo/faux_accumulator" ,"list_file-metadata-with-git_accumulator" ,exclude="list_special-not-git_accumulator")
-declare("list_file-metadata-with-git_source" ,"ls_l" ,"every file on the source, git projects' among them")
-ls("/mnt/Jizo/faux_source" ,"list_file-metadata-with-git_source" ,exclude="list_special-not-git_source")
-declare("list_class_length-with-git" ,"equivalence_class" ,"length classes, git projects' files among them")
-make__class__length("list_file-metadata-with-git_accumulator" ,"list_file-metadata-with-git_source" ,"list_class_length-with-git")
-declare("list_git-project_accumulator" ,"path" ,"the git projects on the accumulator")
-ls_git_project("/mnt/Jizo/faux_accumulator" ,"list_git-project_accumulator")
-declare("list_git-project_source" ,"path" ,"the git projects on the source")
-ls_git_project("/mnt/Jizo/faux_source" ,"list_git-project_source")
-declare("list_makefile_accumulator" ,"path" ,"the makefile groups on the accumulator")
-make__list__group("list_group_accumulator" ,"makefile" ,"list_makefile_accumulator")
-declare("list_makefile_source" ,"path" ,"the makefile groups on the source")
-make__list__group("list_group_source" ,"makefile" ,"list_makefile_source")
-declare("list_class_length-no-git" ,"equivalence_class" ,"the length classes, the git projects' and makefile groups' files taken out")
-make__class__exclude("list_class_length-with-git" ,["list_git-project_accumulator" ,"list_git-project_source" ,"list_makefile_accumulator" ,"list_makefile_source"] ,"list_class_length-no-git")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_special-not-git_corpus" ,"path" ,"Jizo's data and Account-Tree's files on the corpus")
+ls_Jizo_special("/mnt/Jizo/faux_corpus" ,"list_special-not-git_corpus")
+ls_AccountTree_special("/mnt/Jizo/faux_corpus" ,"list_special-not-git_corpus")
+Archive.Variable.declare("list_special-not-git_retired" ,"path" ,"Jizo's data on the retired archive")
+ls_Jizo_special("/mnt/Jizo/faux_retired" ,"list_special-not-git_retired")
+Archive.Variable.declare("list_file-metadata-with-git_corpus" ,"ls_l" ,"every file on the corpus, git projects' among them")
+ls("/mnt/Jizo/faux_corpus" ,"list_file-metadata-with-git_corpus" ,exclude="list_special-not-git_corpus")
+Archive.Variable.declare("list_file-metadata-with-git_retired" ,"ls_l" ,"every file on the retired archive, git projects' among them")
+ls("/mnt/Jizo/faux_retired" ,"list_file-metadata-with-git_retired" ,exclude="list_special-not-git_retired")
+Archive.Variable.declare("list_class_length-with-git" ,"equivalence_class" ,"length classes, git projects' files among them")
+make__class__length("list_file-metadata-with-git_corpus" ,"list_file-metadata-with-git_retired" ,"list_class_length-with-git")
+Archive.Variable.declare("list_git-project_corpus" ,"path" ,"the git projects on the corpus")
+ls_git_project("/mnt/Jizo/faux_corpus" ,"list_git-project_corpus")
+Archive.Variable.declare("list_git-project_retired" ,"path" ,"the git projects on the retired archive")
+ls_git_project("/mnt/Jizo/faux_retired" ,"list_git-project_retired")
+Archive.Variable.declare("list_makefile_corpus" ,"path" ,"the makefile groups on the corpus")
+make__list__group("list_group_corpus" ,"makefile" ,"list_makefile_corpus")
+Archive.Variable.declare("list_makefile_retired" ,"path" ,"the makefile groups on the retired archive")
+make__list__group("list_group_retired" ,"makefile" ,"list_makefile_retired")
+Archive.Variable.declare("list_class_length-no-git" ,"equivalence_class" ,"the length classes, the git projects' and makefile groups' files taken out")
+make__class__exclude("list_class_length-with-git" ,["list_git-project_corpus" ,"list_git-project_retired" ,"list_makefile_corpus" ,"list_makefile_retired"] ,"list_class_length-no-git")
 """
 
 SHELL__CHANGED = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_class_sha256_changed" ,"equivalence_class" ,"the same, made after a.txt changed")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_class_sha256_changed" ,"equivalence_class" ,"the same, made after a.txt changed")
 make__class__sha256("list_class_length" ,"list_class_sha256_changed")
 """
 
@@ -133,7 +140,7 @@ def tally(said ,text):
 def test():
   dirpa = dirpa__tester()
   data = dirpa / "data"
-  home = data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Account-Tree" / "account-data"
+  home = data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Account-Tree" / "account-data"
   count = {"PASS": 0 ,"FAIL": 0}
 
   def check(text ,is__true ,detail=""):
@@ -142,8 +149,8 @@ def test():
     print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
 
   def classes(name):
-    "the classes of the variable, as (accumulator part ,source part), each a set of paths relative to its storage's root"
-    connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+    "the classes of the variable, as (corpus part ,retired part), each a set of paths relative to its storage's root"
+    connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
     found = {}
     for member ,part ,path in connection.execute(
         "SELECT e.member ,e.part ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
@@ -153,11 +160,11 @@ def test():
     return [found[m] for m in sorted(found)]
 
   print("test_class")
-  command("data_dealloc" ,"run")
+  command("data_clecate" ,"run")
   command("faux_device" ,"make")
-  command("mount" ,"test" ,"faux_accumulator")
-  command("mount" ,"test" ,"faux_source" ,"read-only")
-  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
 
   print("1 to 4  list, the length classes, the digest classes, and again")
   said = shell(SHELL__CLASS)
@@ -208,13 +215,14 @@ def CLI(argv=None):
     print("Error: run test_class with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
+    Test.PATH__check()
     return test()
-  except TestError as error:
+  except (TestError ,Test.TestError) as error:
     print(f"Error: {error}" ,file=sys.stderr)
     return 1
   finally:
-    # the test data is deleted whatever happened, so no view is left mounted
-    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+    # the test data is clecated whatever happened, so no view is left mounted
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
 
 if __name__ == "__main__":
   sys.exit(CLI())

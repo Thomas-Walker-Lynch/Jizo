@@ -1,0 +1,467 @@
+#!/usr/bin/python3 -I
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+install - copy Jizo into /usr/local/lib/Jizo, owned by root: its two
+directories, named for the privilege their files run with.
+
+  /usr/local/lib/Jizo/privileged     the commands root runs, mount, unmount
+                                     and install, with the modules they import
+  /usr/local/lib/Jizo/unprivileged   the rest: the Jizo shell, its session
+                                     commands, and its modules Shell, Unix and
+                                     Archive, for any account to run
+
+Root does not run code another account can change: change the code, wait
+for root to run it, and that account has root. So root runs the installed
+copy, which no account but root can change, and an account using Jizo runs
+a version that stays as it was installed, however the checkout changes:
+
+  /usr/local/lib/Jizo/privileged/mount Raisinette for Thomas·developer read-only
+  PATH=/usr/local/lib/Jizo/unprivileged:$PATH
+
+The trust is given once, at each install, by root: diff shows each line that
+would change before run takes it. The first install runs this command from
+the checkout, consumer/privileged/install; after that, root runs the
+installed one, given the checkout's consumer directory with from, so root
+runs only what it installed. The installed install reads the checkout as
+data, through directory descriptors and without following a symbolic link,
+and refuses one.
+
+Each command in privileged has its first line replaced with
+#!/usr/bin/python3 -IB: a root shell reached with su keeps the account's
+PATH and PYTHONPATH, and isolated mode ignores both, so no python3 and no
+module of another account's runs under root. The installed mount refuses
+to make a real mount unless it is so installed. The commands in
+unprivileged keep their first line, and run under the python3 of the
+account running them.
+
+It refuses a /usr/local/lib that is not owned by root, or that another
+account can write, and checks that bindfs is installed, in /usr/bin or
+/usr/local/bin. It refuses an installation holding a file not owned by
+root, or that another account can write, and anything in /usr/local/lib/Jizo
+but the two directories and what earlier layouts put there, which it
+removes: mount, unmount and their modules in /usr/local/lib/Jizo itself,
+and the directories Privileged and Unprivileged.
+
+As promote does, it compares what it would install with what is installed,
+and writes only what differs. It first says what it compared: for each
+directory, the number of files in the checkout and in the installation, and
+the session database standard of each, from Database.py, as Jizo refuses a
+session of another standard. It installs from the checkout's consumer
+directory, which build and promote fill from developer/authored, so it
+warns when the two differ: a change not yet built is not installed. Each file is reported as Added, Updated, when
+its content, owner or mode differed, or Removed, when the checkout no longer
+has it. An unchanged file is not written. Nothing is installed for a test,
+which mounts under the tester's own account.
+
+Usage: install <command> [from <consumer dirp>]
+  help | -h | --help    print this message (also printed when given no arguments)
+  preview               say what would be added, updated and removed, and install nothing
+  diff                  the same, with the lines that would change in each file
+  run                   install, under root
+  remove                remove what install put in /usr/local/lib/Jizo, under root
+  from <consumer dirp>  the checkout's consumer directory to install from; by default
+                        the one this command is in, and needed when it is the installed one
+
+Examples, in a root shell, the first time from the checkout's root, then
+from anywhere:
+  consumer/privileged/install diff | less
+  consumer/privileged/install run
+  /usr/local/lib/Jizo/privileged/install diff from <checkout>/consumer
+
+Exit status: 0 when done, 1 when refused, 2 when given wrong arguments.
+"""
+
+import sys ,os
+sys.dont_write_bytecode = True
+
+import difflib
+import re
+import stat
+from pathlib import Path
+
+DIRPA__HERE = Path(__file__).resolve().parent
+DIRPA__INSTALL = Path("/usr/local/lib/Jizo")
+LIST__DIRNAME = ("privileged" ,"unprivileged")
+DIRNAME__PRIVILEGED = "privileged"
+# what earlier layouts put in /usr/local/lib/Jizo: the files of the first, and the directories of the second
+SET__NAME__EARLIER = {"mount" ,"unmount" ,"Mount.py" ,"Mount·Kernel.py" ,"Place.py" ,"CommandLine.py" ,"Log.py"}
+LIST__DIRNAME__EARLIER = ("Privileged" ,"Unprivileged")
+LIST__FPA__BINDFS = (Path("/usr/bin/bindfs") ,Path("/usr/local/bin/bindfs"))
+FPA__PYTHON = Path("/usr/bin/python3")
+LINE__SHEBANG = b"#!/usr/bin/python3 -IB\n"
+SET__NAME__SKIPPED = {"__pycache__"}
+# the module holding the session database standard, and its line
+RELPA__STANDARD = "Database.py"
+PATTERN__STANDARD = re.compile(rb'^STANDARD = "([^"]*)"' ,re.MULTILINE)
+
+
+class Refused(Exception):
+  """The installation cannot go ahead."""
+
+
+# as Log's: install runs isolated, -I, under root, so it imports nothing from its directory
+def silent(text=""):
+  pass
+
+def out__print(text=""):
+  print(text ,flush=True)
+
+def say(message ,out=silent):
+  out(f"install: {message}")
+
+
+# --------------------------------------------------------------------------------
+# checks
+
+def root_chain__problem(fsnodpa):
+  "None when fsnodpa and every directory above it are owned by root and writable by no other account"
+  for each in [fsnodpa] + list(fsnodpa.parents):
+    st = os.lstat(each)
+    if stat.S_ISLNK(st.st_mode):
+      return f"{each} is a symbolic link"
+    if st.st_uid != 0:
+      return f"{each} is owned by uid {st.st_uid}, not root"
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+      return f"{each} is writable by group or other accounts"
+  return None
+
+def dirpa__consumer(dirpa__from):
+  "the consumer directory to install from"
+  if dirpa__from is None:
+    if DIRPA__HERE.parent == DIRPA__INSTALL:
+      raise Refused("this is the installed install: give the checkout's consumer directory, with from <consumer dirp>")
+    dirpa__from = DIRPA__HERE.parent
+  dirpa = Path(os.path.realpath(dirpa__from))
+  if dirpa == DIRPA__INSTALL or DIRPA__INSTALL in dirpa.parents:
+    raise Refused(f"{dirpa} is the installation itself; give the checkout's consumer directory")
+  for dirname in LIST__DIRNAME:
+    if not (dirpa / dirname).is_dir():
+      raise Refused(f"{dirpa} holds no {dirname} directory; build and promote Jizo first, or give the consumer directory")
+  return dirpa
+
+def check():
+  "the checks of the system made before anything is installed; raises Refused"
+  problem = root_chain__problem(DIRPA__INSTALL.parent)
+  if problem: raise Refused(problem)
+  if not FPA__PYTHON.exists():
+    raise Refused(f"there is no {FPA__PYTHON}")
+  if not any(fpa.exists() for fpa in LIST__FPA__BINDFS):
+    raise Refused(f"bindfs is not installed; it is looked for at {' and '.join(map(str ,LIST__FPA__BINDFS))}")
+  if DIRPA__INSTALL.exists():
+    problem = root_chain__problem(DIRPA__INSTALL)
+    if problem: raise Refused(problem)
+    list__other = sorted(each.name for each in DIRPA__INSTALL.iterdir()
+                         if each.name not in LIST__DIRNAME + LIST__DIRNAME__EARLIER and each.name not in SET__NAME__EARLIER)
+    if list__other:
+      raise Refused(f"{DIRPA__INSTALL} holds what install did not put there: {', '.join(list__other)}; remove it first")
+
+
+# --------------------------------------------------------------------------------
+# reading a tree
+
+def tree__read(dirpa ,is__installed):
+  """
+  ({relative path: (bytes ,owner ,group ,mode)} for each regular file
+  ,{relative path} for each directory) under dirpa, read through directory
+  descriptors without following a symbolic link. A symbolic link, or a node
+  that is neither a file nor a directory, is refused; so is, in the
+  installation, a node not owned by root or that another account can write.
+  __pycache__ is passed over. Empty when dirpa does not exist.
+  """
+  map__file ,set__dir = {} ,set()
+  if not os.path.lexists(dirpa): return map__file ,set__dir
+  if os.path.islink(dirpa) or not os.path.isdir(dirpa):
+    raise Refused(f"{dirpa} is not a directory")
+
+  def refuse__changeable(path ,st):
+    if is__installed and (st.st_uid != 0 or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+      raise Refused(f"{path} is installed, and another account can change it; remove the installation and install again")
+
+  for dirpa__walk ,list__dir ,list__file ,fd__dir in os.fwalk(dirpa ,follow_symlinks=False):
+    relpa__dir = os.path.relpath(dirpa__walk ,dirpa)
+    refuse__changeable(dirpa__walk ,os.fstat(fd__dir))
+    list__dir[:] = [name for name in list__dir if name not in SET__NAME__SKIPPED]
+    for name in list__dir:
+      st = os.lstat(name ,dir_fd=fd__dir)
+      if not stat.S_ISDIR(st.st_mode):
+        raise Refused(f"{os.path.join(dirpa__walk ,name)} is a symbolic link")
+      set__dir.add(os.path.normpath(os.path.join(relpa__dir ,name)))
+    for name in list__file:
+      path = os.path.join(dirpa__walk ,name)
+      if stat.S_ISLNK(os.lstat(name ,dir_fd=fd__dir).st_mode):
+        raise Refused(f"{path} is a symbolic link")
+      fd = os.open(name ,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK ,dir_fd=fd__dir)
+      try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+          raise Refused(f"{path} is not a regular file")
+        refuse__changeable(path ,st)
+        with os.fdopen(fd ,"rb" ,closefd=False) as source:
+          data = source.read()
+      except OSError as error:
+        raise Refused(f"{path}: {error.strerror}")
+      finally:
+        os.close(fd)
+      map__file[os.path.normpath(os.path.join(relpa__dir ,name))] = (data ,st.st_uid ,st.st_gid ,stat.S_IMODE(st.st_mode))
+  return map__file ,set__dir
+
+def command__isolated(data ,fpa__source):
+  "the command with its first line replaced by the isolated interpreter line"
+  if not data.startswith(b"#!"):
+    raise Refused(f"{fpa__source} does not begin with a #! line")
+  return LINE__SHEBANG + data.split(b"\n" ,1)[1]
+
+def directory__wanted(dirpa__consumer ,dirname):
+  """
+  ({relative path: (bytes ,mode)} ,{relative path of each directory}): what
+  the namespace's installation holds. A file executable in the checkout is
+  installed 755, any other 644; a command of privileged, executable at its
+  top, is started isolated.
+  """
+  dirpa = dirpa__consumer / dirname
+  map__file ,set__dir = tree__read(dirpa ,is__installed=False)
+  map__wanted = {}
+  for relpa ,(data ,_ ,_ ,mode) in map__file.items():
+    is__executable = bool(mode & 0o111)
+    if is__executable and dirname == DIRNAME__PRIVILEGED and os.sep not in relpa:
+      data = command__isolated(data ,dirpa / relpa)
+    map__wanted[relpa] = (data ,0o755 if is__executable else 0o644)
+  return map__wanted ,set__dir
+
+
+# --------------------------------------------------------------------------------
+# what would change
+
+def list__change(dirpa__consumer):
+  """
+  (label ,target ,data ,mode ,installed data) for each change: 'Added' and
+  'Updated' files, with what to write; 'Removed', a file the checkout no
+  longer has, or one of the earlier layout. installed data is None when the
+  file is not installed. Then the directories, ('directory' ,target) to make,
+  and ('rmdir' ,target) to remove when emptied, deepest first.
+  """
+  found ,list__dir__make ,list__dir__remove = [] ,[] ,[]
+  for dirname in LIST__DIRNAME:
+    dirpa__target = DIRPA__INSTALL / dirname
+    map__wanted ,set__dir__wanted = directory__wanted(dirpa__consumer ,dirname)
+    map__installed ,set__dir__installed = tree__read(dirpa__target ,is__installed=True)
+    if not dirpa__target.is_dir(): list__dir__make.append(dirpa__target)
+    list__dir__make += [dirpa__target / relpa for relpa in sorted(set__dir__wanted - set__dir__installed)]
+    for relpa ,(data ,mode) in sorted(map__wanted.items()):
+      installed = map__installed.get(relpa)
+      if installed is None: found.append(("Added" ,dirpa__target / relpa ,data ,mode ,None))
+      elif installed != (data ,0 ,0 ,mode): found.append(("Updated" ,dirpa__target / relpa ,data ,mode ,installed[0]))
+    for relpa in sorted(set(map__installed) - set(map__wanted)):
+      found.append(("Removed" ,dirpa__target / relpa ,None ,None ,map__installed[relpa][0]))
+    list__dir__remove += [dirpa__target / relpa for relpa in sorted(set__dir__installed - set__dir__wanted ,reverse=True)]
+  for dirname in LIST__DIRNAME__EARLIER:
+    dirpa__earlier = DIRPA__INSTALL / dirname
+    map__installed ,set__dir__installed = tree__read(dirpa__earlier ,is__installed=True)
+    for relpa in sorted(map__installed):
+      found.append(("Removed" ,dirpa__earlier / relpa ,None ,None ,map__installed[relpa][0]))
+    list__dir__remove += [dirpa__earlier / relpa for relpa in sorted(set__dir__installed ,reverse=True)]
+    if dirpa__earlier.is_dir(): list__dir__remove.append(dirpa__earlier)
+  if DIRPA__INSTALL.is_dir():
+    for name in sorted(SET__NAME__EARLIER):
+      fpa = DIRPA__INSTALL / name
+      if os.path.lexists(fpa):
+        found.append(("Removed" ,fpa ,None ,None ,fpa.read_bytes() if fpa.is_file() and not fpa.is_symlink() else b""))
+  return found ,list__dir__make ,list__dir__remove
+
+def lines__diff(label ,target ,data ,installed):
+  "the unified diff of one change, as lines"
+  def text(b):
+    return [] if b is None else b.decode("utf-8" ,errors="replace").splitlines(keepends=True)
+  return list(difflib.unified_diff(text(installed) ,text(data)
+                                   ,fromfile=str(target) if installed is not None else "/dev/null"
+                                   ,tofile=str(target) if data is not None else "/dev/null"))
+
+
+def standard__of(map__file):
+  "the session database standard in Database.py among the files, or None"
+  entry = map__file.get(RELPA__STANDARD)
+  if entry is None: return None
+  found = PATTERN__STANDARD.search(entry[0])
+  return found.group(1).decode() if found else None
+
+def list__compared(dirpa__consumer):
+  """
+  (dirname ,files in the checkout ,files installed ,standard in the checkout
+  ,standard installed) for each directory; a standard is None where that
+  directory holds no Database.py.
+  """
+  found = []
+  for dirname in LIST__DIRNAME:
+    map__wanted ,_ = tree__read(dirpa__consumer / dirname ,is__installed=False)
+    map__installed ,_ = tree__read(DIRPA__INSTALL / dirname ,is__installed=True)
+    found.append((dirname ,len(map__wanted) ,len(map__installed)
+                  ,standard__of(map__wanted) ,standard__of(map__installed)))
+  return found
+
+def list__unbuilt(dirpa__consumer):
+  """
+  (dirname ,[relative path]) for each directory whose files in consumer differ
+  from developer/authored/<dirname>.copy beside it: the checkout's own source,
+  changed and not yet built and promoted. Empty when the checkout has no
+  developer/authored, as when consumer was copied on its own.
+  """
+  found = []
+  dirpa__authored = dirpa__consumer.parent / "developer" / "authored"
+  for dirname in LIST__DIRNAME:
+    dirpa__source = dirpa__authored / f"{dirname}.copy"
+    if not dirpa__source.is_dir(): continue
+    map__source ,_ = tree__read(dirpa__source ,is__installed=False)
+    map__consumer ,_ = tree__read(dirpa__consumer / dirname ,is__installed=False)
+    list__relpa = sorted(relpa for relpa in set(map__source) | set(map__consumer)
+                         if (map__source.get(relpa) or (None ,))[0] != (map__consumer.get(relpa) or (None ,))[0])
+    if list__relpa: found.append((dirname ,list__relpa))
+  return found
+
+def files__text(count):
+  return f"{count} file" + ("" if count == 1 else "s")
+
+def report__compared(dirpa ,out):
+  "say what was compared, and warn of a change in developer/authored not yet built"
+  say(f"from {dirpa}" ,out=out)
+  for dirname ,count__wanted ,count__installed ,standard__wanted ,standard__installed in list__compared(dirpa):
+    text = f"compared {dirname:<13}{files__text(count__wanted)} in the checkout, {count__installed} installed"
+    if standard__wanted or standard__installed:
+      text += f"; session standard {standard__wanted or 'none'} in the checkout, {standard__installed or 'none'} installed"
+    say(text ,out=out)
+  for dirname ,list__relpa in list__unbuilt(dirpa):
+    say(f"(warning) consumer/{dirname} differs from developer/authored/{dirname}.copy in {files__text(len(list__relpa))},"
+        f" {', '.join(list__relpa[:3])}{', ...' if len(list__relpa) > 3 else ''}: a change not built and promoted is not installed" ,out=out)
+
+
+# --------------------------------------------------------------------------------
+# writing
+
+def bytes__install(data ,fpa__target ,mode):
+  "write data to target through a temporary file in target's directory, owned by root"
+  tmp = fpa__target.with_name(f".{fpa__target.name}.install.{os.getpid()}")
+  fd = os.open(tmp ,os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW ,0o600)
+  with os.fdopen(fd ,"wb") as target:
+    target.write(data)
+  os.chown(tmp ,0 ,0)
+  os.chmod(tmp ,mode)
+  os.rename(tmp ,fpa__target)
+
+def directory__make(dirpa):
+  os.mkdir(dirpa ,0o700)
+  os.chown(dirpa ,0 ,0)
+  os.chmod(dirpa ,0o755)
+
+
+# --------------------------------------------------------------------------------
+# work functions
+
+def preview(dirpa__from=None ,is__diff=False ,out=silent):
+  dirpa = dirpa__consumer(dirpa__from)
+  check()
+  found ,list__dir__make ,list__dir__remove = list__change(dirpa)
+  report__compared(dirpa ,out)
+  for dirpa__target in list__dir__make:
+    say(f"would make     {dirpa__target}/" ,out=out)
+  for label ,target ,data ,mode ,installed in found:
+    say(f"would be {label.lower():<8}{target}" + ("" if mode is None else f"  (mode {mode:o})") ,out=out)
+    if is__diff:
+      for line in lines__diff(label ,target ,data ,installed):
+        out(line.rstrip("\n"))
+  for dirpa__target in list__dir__remove:
+    say(f"would remove   {dirpa__target}/" ,out=out)
+  if not (found or list__dir__make or list__dir__remove):
+    say("(info) nothing would change" ,out=out)
+  return 0
+
+def run(dirpa__from=None ,out=silent):
+  if os.geteuid() != 0:
+    raise Refused("install copies the commands root runs, so it is run under root")
+  dirpa = dirpa__consumer(dirpa__from)
+  check()
+  found ,list__dir__make ,list__dir__remove = list__change(dirpa)
+  report__compared(dirpa ,out)
+  if not DIRPA__INSTALL.exists():
+    directory__make(DIRPA__INSTALL)
+  os.chown(DIRPA__INSTALL ,0 ,0)
+  os.chmod(DIRPA__INSTALL ,0o755)
+  for dirpa__target in list__dir__make:
+    directory__make(dirpa__target)
+    say(f"Made    {dirpa__target}/" ,out=out)
+  for label ,target ,data ,mode ,_ in found:
+    if label == "Removed": target.unlink()
+    else: bytes__install(data ,target ,mode)
+    say(f"{label:<8}{target}" ,out=out)
+  for dirpa__target in list__dir__remove:
+    try:
+      dirpa__target.rmdir()
+      say(f"Removed {dirpa__target}/" ,out=out)
+    except OSError:
+      say(f"left    {dirpa__target}/, which is not empty" ,out=out)
+  for dirname in LIST__DIRNAME:
+    problem = root_chain__problem(DIRPA__INSTALL / dirname)
+    if problem: raise Refused(problem)
+  if not (found or list__dir__make or list__dir__remove):
+    say("(info) nothing changed" ,out=out)
+  else:
+    say(f"root mounts with {DIRPA__INSTALL}/privileged/mount <storage> for <account> [read-only];"
+        f" an account runs Jizo with {DIRPA__INSTALL}/unprivileged on its PATH" ,out=out)
+  return 0
+
+def remove(out=silent):
+  if os.geteuid() != 0:
+    raise Refused("install remove is run under root")
+  if not DIRPA__INSTALL.exists():
+    say(f"there is no {DIRPA__INSTALL}; nothing to remove" ,out=out)
+    return 0
+  check()
+  for dirname in LIST__DIRNAME + LIST__DIRNAME__EARLIER:
+    dirpa__target = DIRPA__INSTALL / dirname
+    map__installed ,set__dir__installed = tree__read(dirpa__target ,is__installed=True)
+    for relpa in sorted(map__installed):
+      (dirpa__target / relpa).unlink()
+      say(f"removed {dirpa__target / relpa}" ,out=out)
+    for relpa in sorted(set__dir__installed ,reverse=True):
+      (dirpa__target / relpa).rmdir()
+    if dirpa__target.is_dir():
+      dirpa__target.rmdir()
+      say(f"removed {dirpa__target}/" ,out=out)
+  for name in sorted(SET__NAME__EARLIER):
+    fpa = DIRPA__INSTALL / name
+    if os.path.lexists(fpa):
+      fpa.unlink()
+      say(f"removed {fpa}" ,out=out)
+  try:
+    DIRPA__INSTALL.rmdir()
+    say(f"removed {DIRPA__INSTALL}/" ,out=out)
+  except OSError:
+    say(f"left {DIRPA__INSTALL}/, which holds files install did not put there" ,out=out)
+  return 0
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  argv = sys.argv[1:] if argv is None else argv
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  command ,rest = argv[0] ,argv[1:]
+  dirpa__from = None
+  if len(rest) == 2 and rest[0] == "from" and command != "remove":
+    dirpa__from = rest[1]
+  elif rest or command not in ("preview" ,"diff" ,"run" ,"remove"):
+    print("Error: run install with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    if command == "preview": return preview(dirpa__from ,out=out__print)
+    if command == "diff": return preview(dirpa__from ,is__diff=True ,out=out__print)
+    if command == "run": return run(dirpa__from ,out=out__print)
+    return remove(out=out__print)
+  except Refused as error:
+    print(f"install: refused: {error}" ,file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+  sys.exit(CLI())

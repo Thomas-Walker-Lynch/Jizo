@@ -1,7 +1,10 @@
 #!/bin/bash
 set -e
+python3 -I -c 'import sys; sys.path.insert(0 ,sys.argv[1]); import Test
+try: Test.PATH__check()
+except Test.TestError as error: sys.exit(f"Error: {error}")' "$(dirname "$(realpath "$0")")"
 faux_device make
-mount test faux_accumulator
-mount test faux_source read-only
-session test make /mnt/Jizo/faux_accumulator
+mount test faux_corpus
+mount test faux_retired read-only
+session_Archive test make /mnt/Jizo/faux_corpus
 

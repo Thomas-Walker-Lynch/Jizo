@@ -3,26 +3,26 @@
 """
 test_prefix
 
-Test make__class__prefix, and the deletion and restore of an older
+Test make__class__prefix, and the clecate and restore of an older
 version, on fresh faux devices with files of this test's own added, then
-delete the test data. It runs the procedure of test_procedure. It runs in
+clecate the test data. It runs the procedure of test_procedure. It runs in
 the tester role, under the tester's account.
 
-Added to the accumulator: Thomas·archive/mail/Inbox, two messages; in
-.Trash-1000, files/Log.txt, two lines. Added to the source:
+Added to the corpus: Thomas·archive/mail/Inbox, two messages; in
+.Trash-1000, files/Log.txt, two lines. Added to the retired archive:
 old/mail/Inbox, the first message alone; old/mail-other/Inbox, of the same
 length, another message; old/mail-sent/Sent, the first message, another
 name; old/log/Log.txt, the first line.
 
-  1  the prefix class is old/mail/Inbox alone, with the accumulator's Inbox;
-     Log.txt is not in one, as the trash is no witness
-  2  old/mail/Inbox is deleted, the others left, and the accumulator's
+  1  the prefix class is old/mail/Inbox alone, with the corpus's Inbox;
+     Log.txt is not in one, as the trash is no representative
+  2  old/mail/Inbox is clecated, the others left, and the corpus's
      Inbox is as it was
-  3  the accumulator's Inbox appended to since, the restore gives back
+  3  the corpus's Inbox appended to since, the restore gives back
      old/mail/Inbox, with its content and modification time
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_prefix run
@@ -41,44 +41,46 @@ MESSAGE__X = b"From a@example.invalid\nSubject: one\n\nmessage X\n"
 
 
 def fixture(device):
-  accumulator ,source = device / "faux_accumulator" ,device / "faux_source"
-  Test.file__write(accumulator / INBOX ,MESSAGE__1 + MESSAGE__2)
-  Test.file__write(accumulator / ".Trash-1000" / "files" / "Log.txt" ,b"line 1 of the log\nline 2 of the log\n")
-  Test.file__write(source / "old" / "mail" / "Inbox" ,MESSAGE__1)
-  Test.file__write(source / "old" / "mail-other" / "Inbox" ,MESSAGE__X)
-  Test.file__write(source / "old" / "mail-sent" / "Sent" ,MESSAGE__1)
-  Test.file__write(source / "old" / "log" / "Log.txt" ,b"line 1 of the log\n")
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  Test.file__write(corpus / INBOX ,MESSAGE__1 + MESSAGE__2)
+  Test.file__write(corpus / ".Trash-1000" / "files" / "Log.txt" ,b"line 1 of the log\nline 2 of the log\n")
+  Test.file__write(retired / "old" / "mail" / "Inbox" ,MESSAGE__1)
+  Test.file__write(retired / "old" / "mail-other" / "Inbox" ,MESSAGE__X)
+  Test.file__write(retired / "old" / "mail-sent" / "Sent" ,MESSAGE__1)
+  Test.file__write(retired / "old" / "log" / "Log.txt" ,b"line 1 of the log\n")
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore(["list_directory_deleted" ,"list_prefix_deleted"] ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore(["list_directory_clecated" ,"list_prefix_clecated"] ,"list_restored")
 """
 
 def test():
   data = Test.dirpa__tester() / "data"
-  source = data / "mnt" / "Jizo" / "faux_source"
-  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus"
   module = Test.procedure()
   check = Test.Check()
   print("test_prefix")
   Test.setup(fixture)
-  inbox = source / "old" / "mail" / "Inbox"
+  inbox = retired / "old" / "mail" / "Inbox"
   time__before = os.lstat(inbox).st_mtime_ns
 
   said = Test.shell(module.SHELL__LOOK)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
   prefix = Test.members("list_class_prefix")
-  check("1  the prefix class is old/mail/Inbox alone, with the accumulator's Inbox; Log.txt, in the trash, in none"
-        ,prefix == [[[("faux_accumulator" ,INBOX)] ,[("faux_source" ,"old/mail/Inbox")]]] ,repr(prefix))
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE)
+  check("1  the prefix class is old/mail/Inbox alone, with the corpus's Inbox; Log.txt, in the trash, in none"
+        ,prefix == [[[("faux_corpus" ,INBOX)] ,[("faux_retired" ,"old/mail/Inbox")]]] ,repr(prefix))
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  check("2  old/mail/Inbox is deleted, the others left, the accumulator's Inbox as it was"
-        ,not inbox.exists() and (source / "old" / "mail-other" / "Inbox").read_bytes() == MESSAGE__X
-        and (source / "old" / "mail-sent" / "Sent").is_file() and (source / "old" / "log" / "Log.txt").is_file()
-        and (accumulator / INBOX).read_bytes() == MESSAGE__1 + MESSAGE__2 ,said)
-  with open(accumulator / INBOX ,"ab") as f:
+  check("2  old/mail/Inbox is clecated, the others left, the corpus's Inbox as it was"
+        ,not inbox.exists() and (retired / "old" / "mail-other" / "Inbox").read_bytes() == MESSAGE__X
+        and (retired / "old" / "mail-sent" / "Sent").is_file() and (retired / "old" / "log" / "Log.txt").is_file()
+        and (corpus / INBOX).read_bytes() == MESSAGE__1 + MESSAGE__2 ,said)
+  with open(corpus / INBOX ,"ab") as f:
     f.write(b"From c@example.invalid\nSubject: three\n\nmessage 3\n")
   said = Test.shell(SHELL__RESTORE)
   check("no error at the prompt" ,Test.is__clean(said) and "\n  left" not in said ,said)

@@ -1,0 +1,140 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_out
+
+Test that a work function prints only when its caller says, on fresh faux
+devices, then clecate the test data. It runs in the tester role, under the
+tester's account.
+
+A work function's output goes to the out its caller gives; the FI functions,
+those called from the shell, give out__print, and the default is silent.
+
+  1  Archive.List.ls, from the shell, prints its log
+  2  the work function under it, Operation·ls's make, called with no out,
+     prints nothing, and does its work: the variable holds the same members
+  3  given an out that keeps the lines, the same work function's log is
+     kept, not printed
+  4  Report.state, a work function, called with no out, prints nothing;
+     given a list's append, it puts its report in the list
+  5  SymbolTable.print_tree prints the whole tree in 80 columns, Shell, Unix
+     and Archive among it
+  6  Unix: ls lists a directory, a directory's name with /, a link's with
+     @, dot names with all=True; cp copies a file, with its time, to a
+     file or into a directory; rm removes a file and a link; a directory
+     is refused by each
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_out run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,re ,sys
+import Test
+
+SHELL = """\
+import importlib ,Session
+_ls = importlib.import_module("Operation·ls")
+_report = importlib.import_module("Report")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_loud" ,"ls_l" ,"listed from the shell")
+Archive.Variable.declare("list_quiet" ,"ls_l" ,"listed by the work function, with no out")
+Archive.Variable.declare("list_kept" ,"ls_l" ,"listed by the work function, its log kept")
+print("=== loud")
+ls("/mnt/Jizo/faux_retired/old/photo" ,"list_loud")
+print("=== quiet")
+_ls.make(Session.db__required() ,"/mnt/Jizo/faux_retired/old/photo" ,"list_quiet")
+print("=== kept")
+kept = []
+_ls.make(Session.db__required() ,"/mnt/Jizo/faux_retired/old/photo" ,"list_kept" ,out=kept.append)
+print("=== report quiet")
+_report.state(Session.db__required())
+print("=== report kept")
+lines = []
+_report.state(Session.db__required() ,out=lines.append)
+print("=== count")
+print(len(Archive.Variable.list()) ,[len(x) for x in (kept ,lines)] ,kept[0] ,lines[0].split(" at ")[0])
+print("=== tree")
+SymbolTable.print_tree()
+print("=== end")
+"""
+
+# the Unix functions take system paths, so they are given tester/data's own: {data}
+SHELL__UNIX = """\
+print("=== ls")
+Unix.ls("{data}/unix")
+print("=== ls all")
+Unix.ls("{data}/unix" ,all=True)
+print("=== cp")
+Unix.cp("{data}/unix/a.txt" ,"{data}/unix/b.txt")
+Unix.cp("{data}/unix/a.txt" ,"{data}/unix/sub")
+print("=== cp directory")
+Unix.cp("{data}/unix/sub" ,"{data}/unix/sub2")
+print("=== rm")
+Unix.rm("{data}/unix/b.txt")
+Unix.rm("{data}/unix/link")
+print("=== rm directory")
+Unix.rm("{data}/unix/sub")
+print("=== end")
+"""
+
+def section(said ,name):
+  m = re.search(rf"=== {re.escape(name)}\n(.*?)(?==== )" ,said ,re.S)
+  return re.sub(r"^(>>> )+" ,"" ,m.group(1) ,flags=re.M).strip() if m else None
+
+def test():
+  check = Test.Check()
+  print("test_out")
+  Test.setup(lambda device: None)
+  said = Test.shell(SHELL)
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("1  ls, from the shell, prints its log" ,(section(said ,"loud") or "").startswith("ls  /mnt/Jizo/faux_retired/old/photo")
+        and "summary:" in section(said ,"loud") ,section(said ,"loud"))
+  check("2  the work function, with no out, prints nothing" ,section(said ,"quiet") == "" ,repr(section(said ,"quiet")))
+  check("3  given an out that keeps the lines, it prints nothing, and the log is kept"
+        ,section(said ,"kept") == "" and "ls  /mnt/Jizo/faux_retired/old/photo  into list_kept" in (section(said ,"count") or "")
+        ,repr((section(said ,"kept") ,section(said ,"count"))))
+  check("4  Report.state with no out prints nothing; with a list's append, the list holds it"
+        ,section(said ,"report quiet") == "" and "Jizo, the state of things" in (section(said ,"count") or "")
+        ,repr((section(said ,"report quiet") ,section(said ,"count"))))
+  connection = __import__("sqlite3").connect(Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_corpus" / "home"
+                                             / "Jizo_archive-tool_data" / "session.sqlite3")
+  count = [connection.execute("SELECT COUNT(DISTINCT e.member) FROM Jizo__element e JOIN Jizo__variable v ON v.id = e.variable"
+                              " WHERE v.name = ?" ,(n,)).fetchone()[0] for n in ("list_loud" ,"list_quiet" ,"list_kept")]
+  connection.close()
+  check("2  quiet or not, the work is done: the three variables hold the same members"
+        ,count[0] > 0 and count[0] == count[1] == count[2] ,repr(count))
+  tree = section(said ,"tree") or ""
+  list__long = [l for l in tree.splitlines() if len(l) > 80]
+  check("5  print_tree: the whole tree in 80 columns, Shell, Unix and Archive among it"
+        ,not list__long and all(f"\n  {n}  (table)" in "\n" + tree for n in ("Shell" ,"Unix" ,"Archive")) ,repr(list__long[:3]))
+  data = Test.dirpa__tester() / "data"
+  unix = data / "unix"
+  (unix / "sub").mkdir(parents=True)
+  Test.file__write(unix / "a.txt" ,b"a, for Unix\n")
+  os.utime(unix / "a.txt" ,(1276605000 ,1276605000))
+  Test.file__write(unix / ".hidden" ,b"dot\n")
+  os.symlink("a.txt" ,unix / "link")
+  said = Test.shell(SHELL__UNIX.replace("{data}" ,str(data)))
+  check("6  Unix.ls marks a directory and a link, and shows dot names with all"
+        ,section(said ,"ls") == "a.txt\nlink@\nsub/" and section(said ,"ls all") == ".hidden\na.txt\nlink@\nsub/"
+        ,repr((section(said ,"ls") ,section(said ,"ls all"))))
+  check("6  Unix.cp copies a file with its time, to a file and into a directory, and refuses a directory"
+        ,(unix / "sub" / "a.txt").read_bytes() == b"a, for Unix\n" and os.lstat(unix / "sub" / "a.txt").st_mtime == 1276605000
+        and "is a directory; cp copies files" in (section(said ,"cp directory") or "") and not (unix / "sub2").exists()
+        ,section(said ,"cp directory"))
+  check("6  Unix.rm removes a file and a link, not what the link names, and refuses a directory"
+        ,not (unix / "b.txt").exists() and not os.path.lexists(unix / "link") and (unix / "a.txt").is_file()
+        and "is a directory; rm removes files" in (section(said ,"rm directory") or "") and (unix / "sub").is_dir()
+        ,section(said ,"rm directory"))
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_out" ,__doc__ ,test))

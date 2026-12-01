@@ -1,0 +1,261 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_file_clecate
+
+Test file__clecate and directory__clecate_empty on fresh faux devices, then
+clecate the test data. It runs in the tester role, under the tester's
+account.
+
+  1  each storage is listed, leaving out Jizo's data, Account-Tree's files
+     and the groups; the length classes are made with the empty files, and
+     the digest classes: big.bin with big-copy.bin, a.txt with a-copy.txt,
+     b.txt with n\\xe4me.txt, and the corpus's empty with empty-too
+  2  with the retired archive mounted read-only, a preview names the four retired
+     files, and the clecate clecates none, saying the storage is read-only
+  3  the retired archive mounted read-write, the clecate clecates the four, and
+     leaves d.txt and unique.txt, of the same length as a clecated file or of
+     no class, and every corpus file
+  4  the record: the variable clecated holds each file clecated, then the
+     corpus files of its class with the same content
+  5  resumed after an interruption between a clecate and its record: the
+     three recorded are not tried again, the fourth, gone, is recorded, and
+     the record is as it was
+  6  a preview of the cleanup names deep/1/2, deep/1, deep and old/photo,
+     and removes nothing; the cleanup removes them, each before the
+     directory holding it, records them, and leaves
+     old, which holds more, and old/empty-before, empty before any clecate
+
+It checks the storage and the session database themselves, not only what
+the shell prints. Each check prints PASS or FAIL; the exit status is 0 when
+every check passes, and 1 otherwise. The test data is clecated at the end,
+whatever happened.
+
+Usage: test_file_clecate run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import hashlib ,os ,re ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+import Test
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+def tally(said ,text):
+  "the counts the shell's summaries give for text, in order"
+  return [int(n) for n in re.findall(rf"^ +(\d+)  {re.escape(text)}$" ,said ,re.M)]
+
+
+SHELL__CLASS = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_special_corpus" ,"path" ,"Jizo's data and Account-Tree's files on the corpus")
+ls_Jizo_special("/mnt/Jizo/faux_corpus" ,"list_special_corpus")
+ls_AccountTree_special("/mnt/Jizo/faux_corpus" ,"list_special_corpus")
+Archive.Variable.declare("list_group_retired" ,"equivalence_class" ,"the groups on the retired archive, by type")
+ls_group("/mnt/Jizo/faux_retired" ,"list_group_retired")
+Archive.Variable.declare("list_special_retired" ,"path" ,"Jizo's data and the groups on the retired archive")
+ls_Jizo_special("/mnt/Jizo/faux_retired" ,"list_special_retired")
+make__list__group("list_group_retired" ,["git" ,"git-bare" ,"hg" ,"makefile"] ,"list_special_retired")
+Archive.Variable.declare("list_file-metadata_corpus" ,"ls_l" ,"every file on the corpus, but its special files")
+ls("/mnt/Jizo/faux_corpus" ,"list_file-metadata_corpus" ,exclude="list_special_corpus")
+Archive.Variable.declare("list_file-metadata_retired" ,"ls_l" ,"every file on the retired archive, but its special files")
+ls("/mnt/Jizo/faux_retired" ,"list_file-metadata_retired" ,exclude="list_special_retired")
+Archive.Variable.declare("list_class_length" ,"equivalence_class" ,"corpus and retired files of each length they share, empty files among them")
+make__class__length("list_file-metadata_corpus" ,"list_file-metadata_retired" ,"list_class_length" ,empty=True)
+Archive.Variable.declare("list_class_sha256" ,"equivalence_class" ,"corpus and retired files of each content they share")
+make__class__sha256("list_class_length" ,"list_class_sha256")
+Archive.Variable.declare("list_file_clecated" ,"path" ,"the retired files clecated, each with the corpus file holding its content")
+file__clecate("list_class_sha256" ,"list_file_clecated" ,preview=True)
+file__clecate("list_class_sha256" ,"list_file_clecated")
+"""
+
+SHELL__CLECATE = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+file__clecate("list_class_sha256" ,"list_file_clecated")
+"""
+
+SHELL__RESUME = """\
+Archive.Variable.resume("list_file_clecated")
+"""
+
+SHELL__DIRECTORY = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_directory_clecated" ,"path" ,"the retired directories the clecates left empty, removed")
+directory__clecate_empty("list_file_clecated" ,"list_directory_clecated" ,preview=True)
+"""
+
+SHELL__DIRECTORY_RUN = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+directory__clecate_empty("list_file_clecated" ,"list_directory_clecated")
+Archive.Variable.print("list_directory_clecated")
+"""
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus"
+  path__session = corpus / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
+  name__latin1 = os.fsdecode(b"n\xe4me.txt")
+  list__clecated = [retired / "old" / "photo" / "a-copy.txt" ,retired / "deep" / "1" / "2" / "big-copy.bin"
+                   ,retired / "old" / "misc" / "empty-too" ,retired / "old" / "misc" / name__latin1]
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  def record(name):
+    "the members of the variable: each a list of (storage name ,path), in order"
+    connection = sqlite3.connect(path__session)
+    found = {}
+    for member ,storage ,path in connection.execute(
+        "SELECT e.member ,s.name ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
+        " JOIN Jizo__storage s ON s.id = n.storage JOIN Jizo__variable v ON v.id = e.variable"
+        " WHERE v.name = ? ORDER BY e.member ,e.position" ,(name,)):
+      found.setdefault(member ,[]).append((storage ,bytes(path)))
+    connection.close()
+    return [found[m] for m in sorted(found)]
+
+  def corpus__snapshot():
+    "each corpus file but the session's, with a digest of its content"
+    found = {}
+    for root ,_ ,list__file in os.walk(corpus):
+      for name in list__file:
+        p = Path(root) / name
+        if "Jizo_archive-tool_data" in p.parts: continue
+        found[p] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return found
+
+  print("test_file_clecate")
+  command("data_clecate" ,"run")
+  command("faux_device" ,"make")
+  (data / "dev" / "mapper" / "faux_retired" / "old" / "empty-before").mkdir()
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
+  snapshot = corpus__snapshot()
+
+  print("1, 2  the classes, with the empty files; preview, and clecate from a read-only retired")
+  said = shell(SHELL__CLASS)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  check("the preview would clecate the four retired files" ,said.count("\n  would clecate") == 4 ,said)
+  check("a read-only retired clecates nothing, and says why" ,said.count("mounted read-only") == 4
+        and all(p.exists() for p in list__clecated) ,said)
+
+  print("3, 4  the retired archive mounted read-write: clecate, and the record")
+  command("unmount" ,"test" ,"faux_retired")
+  command("mount" ,"test" ,"faux_retired")
+  said = shell(SHELL__CLECATE)
+  check("the four are clecated" ,not any(os.path.lexists(p) for p in list__clecated)
+        and said.count("\n  clecated ") == 4 ,said)
+  check("d.txt and unique.txt are left" ,(retired / "old" / "misc" / "d.txt").is_file()
+        and (retired / "old" / "misc" / "unique.txt").is_file() ,said)
+  check("every corpus file is left, as it was" ,corpus__snapshot() == snapshot)
+  clecated = record("list_file_clecated")
+  path__home = b"home/Account-Tree/account-data/"
+  representative = {b"deep/1/2/big-copy.bin": path__home + "Thomas·archive/photo/big.bin".encode()
+             ,b"old/misc/empty-too": path__home + "Thomas·developer/project/empty".encode()
+             ,b"old/misc/n\xe4me.txt": path__home + "Thomas·archive/photo/b.txt".encode()
+             ,b"old/photo/a-copy.txt": path__home + "Thomas·archive/photo/a.txt".encode()}
+  check("the record holds each file clecated, then the corpus files of its content"
+        ,sorted(m[0][1] for m in clecated) == sorted(representative)
+        and all(m[0][0] == "faux_retired" and len(m) >= 2 and all(w[0] == "faux_corpus" for w in m[1:])
+                and ("faux_corpus" ,representative[m[0][1]]) in m[1:] for m in clecated)
+        ,repr(clecated))
+
+  print("5  resumed after an interruption between a clecate and its record")
+  connection = sqlite3.connect(path__session)
+  id = connection.execute("SELECT MAX(e.operation) FROM Jizo__element e JOIN Jizo__variable v ON v.id = e.variable"
+                          " WHERE v.name = 'list_file_clecated'").fetchone()[0]
+  member__last = connection.execute("SELECT MAX(member) FROM Jizo__element WHERE operation = ?" ,(id,)).fetchone()[0]
+  connection.execute("DELETE FROM Jizo__element WHERE operation = ? AND member = ?" ,(id ,member__last))
+  connection.execute("UPDATE Jizo__operation SET state = 'running' ,finished = NULL WHERE id = ?" ,(id,))
+  connection.commit()
+  connection.close()
+  said = shell(SHELL__RESUME)
+  check("the three recorded are not tried again" ,tally(said ,"clecated before this was resumed") == [3] ,said)
+  check("the fourth, gone, is recorded as clecated" ,said.count("recorded as clecated") == 1 ,said)
+  check("the record is as it was" ,sorted(map(tuple ,record("list_file_clecated"))) == sorted(map(tuple ,clecated))
+        ,repr(record("list_file_clecated")))
+
+  print("6  the directories left empty")
+  said = shell(SHELL__DIRECTORY)
+  list__directory = [b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo"]
+  check("the preview names deep/1/2, deep/1, deep and old/photo"
+        ,sorted(re.findall(r"would clecate +/mnt/Jizo/faux_retired/(\S+)/$" ,said ,re.M)) == sorted(p.decode() for p in list__directory)
+        ,said)
+  check("the preview removes nothing" ,(retired / "deep" / "1" / "2").is_dir() and (retired / "old" / "photo").is_dir())
+  said = shell(SHELL__DIRECTORY_RUN)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  check("deep and old/photo are removed" ,not (retired / "deep").exists() and not (retired / "old" / "photo").exists() ,said)
+  check("old, holding more, and old/empty-before, empty before, are left"
+        ,(retired / "old" / "misc").is_dir() and (retired / "old" / "empty-before").is_dir() ,said)
+  removed = [m[0][1] for m in record("list_directory_clecated") if m[0][0] == "faux_retired"]
+  check("the record holds the four, each before the directory holding it"
+        ,sorted(removed) == sorted(list__directory)
+        and removed.index(b"deep/1/2") < removed.index(b"deep/1") < removed.index(b"deep")
+        ,repr(record("list_directory_clecated")))
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_file_clecate with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    Test.PATH__check()
+    return test()
+  except (TestError ,Test.TestError) as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is clecated whatever happened, so no view is left mounted
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

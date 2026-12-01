@@ -3,23 +3,23 @@
 """
 test_report
 
-Test Jizo.Report: state, history and reduction, on fresh faux devices,
-then delete the test data. It runs the procedure of test_procedure, then
+Test Archive.Report: state, history and reduction, on fresh faux devices,
+then clecate the test data. It runs the procedure of test_procedure, then
 restores old/photo/a-copy.txt. It runs in the tester role, under the
 tester's account.
 
-  1  state names the accumulator and the source, each mounted, and says
-     nine deletions stand, of the ten made, and one is restored
-  2  reduction says the source was freed of exactly the bytes of the
-     subsumed projects and the three files deleted and not restored, gives
+  1  state names the corpus and the retired archive, each mounted, and says
+     nine clecates stand, of the ten made, and one is restored
+  2  reduction says the retired archive was freed of exactly the bytes of the
+     subsumed projects and the three files clecated and not restored, gives
      each record its count, and the one restore
   3  history has every operation, in order: ls_group first, and
-     deletion__restore last; with count, the last events alone
+     restore last; with count, the last events alone
   4  history of list_class_sha256 traces it back to make__class__sha256,
-     make__class__length, ls and list_file-metadata_source
+     make__class__length, ls and list_file-metadata_retired
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_report run
@@ -32,22 +32,24 @@ import os ,re ,sys
 import Test
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore("list_file_deleted" ,"list_restored" ,under="/mnt/Jizo/faux_source/old/photo/a-copy.txt")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore("list_file_clecated" ,"list_restored" ,under="/mnt/Jizo/faux_retired/old/photo/a-copy.txt")
 """
 
 SHELL__REPORT = """\
 print("=== state")
-Jizo.Report.state()
+Archive.Report.state()
 print("=== reduction")
-Jizo.Report.reduction("faux_source")
+Archive.Report.reduction("faux_retired")
 print("=== history")
-Jizo.Report.history()
+Archive.Report.history()
 print("=== history count")
-Jizo.Report.history(count=3)
+Archive.Report.history(count=3)
 print("=== lineage")
-Jizo.Report.history("list_class_sha256")
+Archive.Report.history("list_class_sha256")
 print("=== end")
 """
 
@@ -64,49 +66,49 @@ def section(said ,name):
   return m.group(1) if m else ""
 
 def test():
-  source = Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_source"
+  retired = Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_retired"
   module = Test.procedure()
   check = Test.Check()
   print("test_report")
   Test.setup(lambda device: None)
-  byte__project = byte__under(source / "old" / "git" / "demo-old") + byte__under(source / "old" / "git" / "demo.git")
-  byte__file = sum(os.lstat(source / p).st_size for p in ("deep/1/2/big-copy.bin" ,"old/misc/empty-too"
+  byte__project = byte__under(retired / "old" / "git" / "demo-old") + byte__under(retired / "old" / "git" / "demo.git")
+  byte__file = sum(os.lstat(retired / p).st_size for p in ("deep/1/2/big-copy.bin" ,"old/misc/empty-too"
                                                          ,os.fsdecode(b"old/misc/n\xe4me.txt")))
   said = Test.shell(module.SHELL__LOOK)
-  Test.source__read_write()
-  said += Test.shell(module.SHELL__DELETE) + Test.shell(SHELL__RESTORE)
+  Test.retired__read_write()
+  said += Test.shell(module.SHELL__CLECATE) + Test.shell(SHELL__RESTORE)
   check("no error at the prompt, for the procedure and the restore" ,Test.is__clean(said) ,said)
   said = Test.shell(SHELL__REPORT)
   check("no error at the prompt, for the reports" ,Test.is__clean(said) ,said)
 
   state = section(said ,"state")
-  check("1  state names the accumulator and the source, each mounted"
-        ,re.search(r"faux_accumulator +accumulator, mounted" ,state) is not None
-        and re.search(r"faux_source +source, mounted" ,state) is not None ,state)
-  check("1  nine deletions stand, and one is restored"
+  check("1  state names the corpus and the retired archive, each mounted"
+        ,re.search(r"faux_corpus +corpus, mounted" ,state) is not None
+        and re.search(r"faux_retired +retired, mounted" ,state) is not None ,state)
+  check("1  nine clecates stand, and one is restored"
         ,re.search(r"standing +9, freeing" ,state) is not None and re.search(r"restored +1$" ,state ,re.M) is not None ,state)
 
   reduction = section(said ,"reduction")
   expected = byte__project + byte__file
-  check("2  the source is freed of the projects' and the three files' bytes, exactly"
+  check("2  the retired archive is freed of the projects' and the three files' bytes, exactly"
         ,re.search(rf"freed +{expected:,} bytes" ,reduction) is not None ,f"expected {expected:,}\n{reduction}")
   check("2  each record has its count: 3 files, 2 projects, 4 directories, and the one restore"
-        ,re.search(r"list_file_deleted +3 +file" ,reduction) is not None
-        and re.search(r"list_git-project_deleted +2 +git, git-bare" ,reduction) is not None
-        and re.search(r"list_directory_deleted +4 +directory" ,reduction) is not None
-        and re.search(r"restored +1 deletions undone" ,reduction) is not None ,reduction)
+        ,re.search(r"list_file_clecated +3 +file" ,reduction) is not None
+        and re.search(r"list_git-project_clecated +2 +git, git-bare" ,reduction) is not None
+        and re.search(r"list_directory_clecated +4 +directory" ,reduction) is not None
+        and re.search(r"restored +1 clecates undone" ,reduction) is not None ,reduction)
 
   history = section(said ,"history")
   order = [f for f in re.findall(r"^  \S+  (?:complete|running)\s+(\w+)\(" ,history ,re.M)]
-  check("3  history has every operation in order, ls_group first, deletion__restore last"
-        ,order[:1] == ["ls_group"] and order[-1:] == ["deletion__restore"] and "git_project__delete" in order
-        and order.index("make__class__sha256") < order.index("file__delete") ,repr(order))
+  check("3  history has every operation in order, ls_group first, restore last"
+        ,order[:1] == ["ls_group"] and order[-1:] == ["restore"] and "git_project__clecate" in order
+        and order.index("make__class__sha256") < order.index("file__clecate") ,repr(order))
   check("3  with count, the last events alone" ,len(re.findall(r"^  \d{4}-" ,section(said ,"history count") ,re.M)) == 3
         ,section(said ,"history count"))
   lineage = section(said ,"lineage")
-  check("4  list_class_sha256 traced back to make__class__sha256, make__class__length, ls and list_file-metadata_source"
+  check("4  list_class_sha256 traced back to make__class__sha256, make__class__length, ls and list_file-metadata_retired"
         ,all(t in lineage for t in ("made by make__class__sha256(" ,"made by make__class__length(" ,"made by ls("
-                                    ,"list_file-metadata_source")) ,lineage)
+                                    ,"list_file-metadata_retired")) ,lineage)
   return check.summary()
 
 if __name__ == "__main__":

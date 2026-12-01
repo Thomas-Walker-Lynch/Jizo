@@ -3,14 +3,14 @@
 """
 test_expansion
 
-Test make__class__archive_expansion, with archive__thin and file__delete
-taking its classes, and the restore of what they deleted, on fresh faux
-devices with files of this test's own added, then delete the test data. It
+Test make__class__archive_expansion, with archive__thin and file__clecate
+taking its classes, and the restore of what they clecated, on fresh faux
+devices with files of this test's own added, then clecate the test data. It
 runs the procedure of test_procedure. It runs in the tester role, under the
 tester's account.
 
-Added to the source, in old/exp, each archive beside its expansion, with
-content the accumulator does not have:
+Added to the retired archive, in old/exp, each archive beside its expansion, with
+content the corpus does not have:
 
   full.zip       full/a.txt and full/b.txt; the expansion, full/, holds
                  both as they are
@@ -22,15 +22,15 @@ content the accumulator does not have:
                  is, and o2.txt changed, and older than the member
 
   1  the classes: full's two and edited's x.txt for archive__thin;
-     part's p1.txt for file__delete; odd.zip unclear, with its expansion
-  2  full.zip is deleted, and full/ left; edited.tar.gz is kept holding
-     edited/ and the original edited/y.txt alone; part/p1.txt is deleted,
+     part's p1.txt for file__clecate; odd.zip unclear, with its expansion
+  2  full.zip is clecated, and full/ left; edited.tar.gz is kept holding
+     edited/ and the original edited/y.txt alone; part/p1.txt is clecated,
      and part/ with it, and part.zip left; odd.zip and odd/ are left
   3  the restore writes full.zip and edited.tar.gz again whole, as they
      were, and takes part/p1.txt back out of part.zip, with its time
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_expansion run
@@ -85,7 +85,7 @@ def listing(path):
             for ti in t.getmembers()]
 
 def fixture(device):
-  exp = device / "faux_source" / "old" / "exp"
+  exp = device / "faux_retired" / "old" / "exp"
   zip__make(exp / "full.zip" ,["full/" ,"full/a.txt" ,"full/b.txt"])
   for n in ("a" ,"b"): file__write(exp / "full" / f"{n}.txt" ,content(f"full/{n}.txt") ,SECOND__2010)
   tar__make(exp / "edited.tar.gz" ,["edited/" ,"edited/x.txt" ,"edited/y.txt"])
@@ -98,13 +98,15 @@ def fixture(device):
   file__write(exp / "odd" / "o2.txt" ,b"o2, other content, and older\n" ,978307200)
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore(["list_directory_deleted" ,"list_archive_expansion_deleted" ,"list_expansion_deleted"] ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore(["list_directory_clecated" ,"list_archive_expansion_clecated" ,"list_expansion_clecated"] ,"list_restored")
 """
 
 def test():
-  exp = Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_source" / "old" / "exp"
+  exp = Test.dirpa__tester() / "data" / "mnt" / "Jizo" / "faux_retired" / "old" / "exp"
   module = Test.procedure()
   check = Test.Check()
   print("test_expansion")
@@ -120,20 +122,20 @@ def test():
         ,archive == [("old/exp/edited/x.txt" ,"old/exp/edited.tar.gz//edited/x.txt") ,("old/exp/full/a.txt" ,"old/exp/full.zip//full/a.txt")
                      ,("old/exp/full/b.txt" ,"old/exp/full.zip//full/b.txt")] ,repr(archive))
   partial = [(m[0][0][1] ,m[1][0][1]) for m in Test.members("list_class_expansion_partial")]
-  check("1  for file__delete: part's p1.txt" ,partial == [("old/exp/part.zip//part/p1.txt" ,"old/exp/part/p1.txt")] ,repr(partial))
+  check("1  for file__clecate: part's p1.txt" ,partial == [("old/exp/part.zip//part/p1.txt" ,"old/exp/part/p1.txt")] ,repr(partial))
   unclear = [[n[1] for n in m[0]] for m in Test.members("list_archive_expansion_unclear")]
   check("1  odd.zip is unclear, with its expansion" ,unclear == [["old/exp/odd.zip" ,"old/exp/odd"]] ,repr(unclear))
 
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE)
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  check("2  full.zip is deleted, full/ left" ,not (exp / "full.zip").exists() and (exp / "full" / "a.txt").is_file()
+  check("2  full.zip is clecated, full/ left" ,not (exp / "full.zip").exists() and (exp / "full" / "a.txt").is_file()
         and (exp / "full" / "b.txt").is_file() ,said)
   kept = listing(exp / "edited.tar.gz") if (exp / "edited.tar.gz").exists() else None
   check("2  edited.tar.gz holds edited/ and the original edited/y.txt alone"
         ,kept is not None and [k[0] for k in kept] == ["edited" ,"edited/y.txt"]
         and kept[1][4] == hashlib.sha256(content("edited/y.txt")).hexdigest() ,repr(kept))
-  check("2  part/p1.txt is deleted, and part/ with it; part.zip is left"
+  check("2  part/p1.txt is clecated, and part/ with it; part.zip is left"
         ,not (exp / "part").exists() and (exp / "part.zip").read_bytes() == byte__before["part.zip"] ,said)
   check("2  odd.zip and odd/ are left" ,(exp / "odd.zip").read_bytes() == byte__before["odd.zip"]
         and (exp / "odd" / "o2.txt").is_file())

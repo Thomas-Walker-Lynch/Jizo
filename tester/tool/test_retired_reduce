@@ -1,0 +1,127 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_retired_reduce
+
+Test Archive.Procedure.retired__reduce, the whole reduction of a retired archive, on
+fresh faux devices with files of this test's own added, then clecate the
+test data. It runs in the tester role, under the tester's account.
+
+Added to the retired archive: old/c/prog.c with its object file old/c/prog.o; and
+old/zip/all-dup.zip, holding copies of the corpus's a.txt and b.txt.
+
+  1  with the retired archive read-write and nothing looked at, it refuses, and
+     changes nothing
+  2  with preview=True and the retired archive read-only, it looks: every list is
+     made, and nothing on the retired archive changes
+  3  without preview, the retired archive still read-only, it refuses, and changes
+     nothing
+  4  the retired archive read-write, it uses the lists look made, and clecates: the
+     retired loses exactly the subsumed projects, the duplicate files, the
+     object file, the archive and the directories they left empty, and the
+     corpus is as it was
+  5  its reduction report gives the bytes freed, exactly
+  6  called again, it refuses: the retired archive is reduced already
+  7  an archive is written in the scratchpad, by default
+     /var/tmp/Jizo_scratchpad, made, and left empty; a scratchpad on the
+     retired itself is refused
+
+It is standalone: it calls Archive.Procedure.retired__reduce, as the
+procedure for a real drive does, and needs no other test.
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_retired_reduce run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,re ,sys ,zipfile
+import Test
+
+HOME = "home/Account-Tree/account-data/Thomas·archive"
+CALL = 'Archive.Procedure.retired__reduce("faux_corpus" ,"faux_retired"{})\n'
+
+# the retired archive's archives, by the classes of their members, so archive__thin has one to write again
+SHELL__SCRATCHPAD = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_scratchpad_check" ,"path" ,"none: the scratchpad is refused")
+archive__thin("list_archive_retired" ,"list_class_sha256_member_represented" ,"list_scratchpad_check" ,scratchpad="/mnt/Jizo/faux_retired/old/scratch" ,preview=True)
+"""
+
+
+def fixture(device):
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  Test.file__write(retired / "old" / "c" / "prog.c" ,b"int main(void){ return 3; }\n")
+  Test.file__write(retired / "old" / "c" / "prog.o" ,b"the object of prog, of this test\n")
+  (retired / "old" / "zip").mkdir(parents=True)
+  with zipfile.ZipFile(retired / "old" / "zip" / "all-dup.zip" ,"w" ,zipfile.ZIP_DEFLATED) as z:
+    for name in ("a.txt" ,"b.txt"):
+      z.writestr(f"photo/{name}" ,(corpus / HOME / "photo" / name).read_bytes())
+
+def byte__under(dirpa):
+  return sum(os.lstat(os.path.join(r ,n)).st_size for r ,_ ,list__file in os.walk(dirpa) for n in list__file
+             if os.path.isfile(os.path.join(r ,n)) and not os.path.islink(os.path.join(r ,n)))
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus"
+  check = Test.Check()
+  print("test_retired_reduce")
+  Test.setup(fixture)
+  before = Test.snapshot(retired)
+  corpus__before = Test.snapshot(corpus ,skip="Jizo_archive-tool_data")
+  byte__expected = (byte__under(retired / "old" / "git" / "demo-old") + byte__under(retired / "old" / "git" / "demo.git")
+                    + sum(os.lstat(retired / p).st_size for p in ("old/photo/a-copy.txt" ,"deep/1/2/big-copy.bin" ,"old/misc/empty-too"
+                                                                 ,os.fsdecode(b"old/misc/n\xe4me.txt") ,"old/c/prog.o"
+                                                                 ,"old/zip/all-dup.zip")))
+
+  Test.retired__read_write()
+  said = Test.shell(CALL.format(""))
+  check("1  read-write, nothing looked at: refused, nothing changed"
+        ,"nothing is looked at yet" in said and Test.snapshot(retired) == before ,said)
+  Test.command("unmount" ,"test" ,"faux_retired")
+  Test.command("mount" ,"test" ,"faux_retired" ,"read-only")
+
+  said = Test.shell(CALL.format(" ,preview=True"))
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("2  preview: the lists are made, the clecates previewed, nothing changed"
+        ,"retired__reduce  previewed" in said and said.count("\n  would clecate") >= 6 and Test.snapshot(retired) == before ,said)
+
+  said = Test.shell(CALL.format(""))
+  check("3  read-only, without preview: refused, nothing changed"
+        ,"is mounted read-only; to clecate, mount it read-write" in said and Test.snapshot(retired) == before ,said)
+
+  said = Test.shell(SHELL__SCRATCHPAD)
+  check("7  a scratchpad on the retired archive itself is refused" ,"is on the storage faux_retired itself" in said
+        and not (retired / "old" / "scratch").exists() ,said)
+
+  Test.retired__read_write()
+  said = Test.shell(CALL.format(""))
+  check("no error at the prompt" ,Test.is__clean(said) ,said)
+  check("4  the look step's lists are used" ,"the look step was done before; its lists are used" in said ,said)
+  removed = set(before) - set(Test.snapshot(retired))
+  expected = {p for p in before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
+  expected |= {b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"
+               ,b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo" ,b"old/c/prog.o" ,b"old/zip/all-dup.zip" ,b"old/zip"}
+  check("4  the retired archive loses exactly the projects, files, object file, archive and emptied directories"
+        ,removed == expected ,repr(sorted(removed ^ expected)))
+  check("4  the corpus is as it was" ,Test.snapshot(corpus ,skip="Jizo_archive-tool_data") == corpus__before)
+  check("5  the reduction report gives the bytes freed, exactly" ,re.search(rf"freed +{byte__expected:,} bytes" ,said) is not None
+        ,f"expected {byte__expected:,}\n{said[-1500:]}")
+
+  said = Test.shell(CALL.format(""))
+  check("6  called again: refused, reduced already" ,"is reduced already" in said ,said)
+  scratchpad = data / "var" / "tmp" / "Jizo_scratchpad"
+  check("7  the default scratchpad is made, and left empty" ,scratchpad.is_dir() and not os.listdir(scratchpad))
+
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_retired_reduce" ,__doc__ ,test))

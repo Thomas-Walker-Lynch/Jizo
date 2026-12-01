@@ -3,65 +3,66 @@
 """
 test_procedure
 
-Test the whole procedure for clearing a source storage of what the
-accumulator already holds, on fresh faux devices, then delete the test
+Test the whole procedure for clearing a retired storage of what the
+corpus already holds, on fresh faux devices, then clecate the test
 data. It runs in the tester role, under the tester's account. It runs
-Jizo.Procedure.look, then Jizo.Procedure.delete, the procedure for a real
+Archive.Procedure.look, then Archive.Procedure.clecate, the procedure for a real
 drive, given the faux storages' names.
 
 The procedure:
 
   1  find the groups on both storages: git projects, bare repositories, hg
      repositories and makefile groups
-  2  sort the source's git projects against the accumulator's: subsumed,
-     subsuming, related and new; print the subsuming, related and new, and
+  2  sort the retired archive's git projects against the corpus's: subsumed,
+     furthered, related and unrepresented; print the furthered, related and
+     unrepresented, and
      the hg and makefile groups, for the administrator to look at
   3  list the files of each storage, leaving out Jizo's data,
-     Account-Tree's files, and on the source every group; make the length
+     Account-Tree's files, and on the retired archive every group; make the length
      classes, the empty files among them, then the digest classes, and take
-     the accumulator's trash out of them, as a file in it is no witness;
-     find the source files that are older versions of accumulator files,
-     whose content starts a longer accumulator file of their name; look
-     into the source's zip and tar files; find each one's expansion on the
-     source, and which of the two is redundant; make the classes of the
-     archives' members against the accumulator; list the source's
+     the corpus's trash out of them, as a file in it is no representative;
+     find the retired files that are older versions of corpus files,
+     whose content starts a longer corpus file of their name; look
+     into the retired archive's zip and tar files; find each one's expansion on the
+     retired, and which of the two is redundant; make the classes of the
+     archives' members against the corpus; list the retired archive's
      distributions, releases and public clones, for the administrator to
-     confirm; and list the source's temporary nodes, outside the groups
-  4  preview the deletions, with the source mounted read-only
-  5  the source mounted read-write: delete an archive, or keep in it only
+     confirm; and list the retired archive's temporary nodes, outside the groups
+  4  preview the clecates, with the retired archive mounted read-only
+  5  the retired archive mounted read-write: clecate an archive, or keep in it only
      what was changed, when its expansion holds it, and an expansion in
-     part, its archive holding it; delete the subsumed git projects, then
-     the source files of the digest classes; print the source files left
-     whose content the accumulator has in its trash alone, for the
-     administrator; delete the older versions; delete the archives the
-     accumulator holds all of, and write again without what it holds those
-     it holds some of; delete the distributions the administrator
+     part, its archive holding it; clecate the subsumed git projects, then
+     the retired files of the digest classes; print the retired files left
+     whose content the corpus has in its trash alone, for the
+     administrator; clecate the older versions; clecate the archives the
+     corpus holds all of, and write again without what it holds those
+     it holds some of; clecate the distributions the administrator
      confirms, leaving out those given in drop__distribution, and the
      temporary nodes, for good; then the
      directories all that left empty
 
-Listing the files before the git projects are deleted lists the same files
+Listing the files before the git projects are clecated lists the same files
 as after: the files of every group are left out, and the subsumed projects
 are groups.
 
 The checks:
 
-  1  steps 1 to 4 change nothing on the source
-  2  the lists for the administrator: subsuming demo-branch, demo-dirty and
-     outer/sub; related demo-diverged and outer; new other, and lib,
+  1  steps 1 to 4 change nothing on the retired archive
+  2  the lists for the administrator: furthered demo-branch, demo-dirty and
+     outer/sub; related demo-diverged and outer; unrepresented other, and lib,
      inside the makefile group; hg notes; makefile old/build/tool
-  3  the previews would delete the two subsumed projects and four files
-  4  what step 5 takes from the source is exactly: the projects demo-old and
+  3  the previews would clecate the two subsumed projects and four files
+  4  what step 5 takes from the retired archive is exactly: the projects demo-old and
      demo.git, everything in them; the files a-copy.txt, big-copy.bin,
      empty-too and n\\xe4me.txt; and the directories deep/1/2, deep/1, deep
      and old/photo, left empty. Everything else is left, d.txt, unique.txt,
      the symbolic link, the pipe, the stale Jizo data, the other projects
      and the groups among it.
-  5  the accumulator is as it was, but for the session
+  5  the corpus is as it was, but for the session
   6  the records: two projects, four files and four directories
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_procedure run
@@ -72,6 +73,7 @@ Usage: test_procedure run
 
 import hashlib ,os ,stat ,sqlite3 ,subprocess ,sys
 from pathlib import Path
+import Test
 
 
 class TestError(Exception):
@@ -118,18 +120,18 @@ def snapshot(dirpa ,skip=None):
   return found
 
 
-# steps 1 to 4: looking, with the source mounted read-only; then step 5, deleting, with it read-write.
-# The lines are Jizo.Procedure's, the same a real drive runs.
+# steps 1 to 4: looking, with the retired archive mounted read-only; then step 5, clecating, with it read-write.
+# The lines are Archive.Procedure's, the same a real drive runs.
 SHELL__LOOK = """\
-Jizo.Procedure.look("faux_accumulator" ,"faux_source")
+Archive.Procedure.look("faux_corpus" ,"faux_retired")
 """
 
 # the distributions the administrator does not confirm, given by path, in the line DROP__DISTRIBUTION is
 DROP__DISTRIBUTION = "drop__distribution = []"
 
-SHELL__DELETE = """\
+SHELL__CLECATE = """\
 drop__distribution = []
-Jizo.Procedure.delete("faux_accumulator" ,"faux_source" ,drop__distribution=drop__distribution)
+Archive.Procedure.clecate("faux_corpus" ,"faux_retired" ,drop__distribution=drop__distribution)
 """
 
 
@@ -139,9 +141,9 @@ Jizo.Procedure.delete("faux_accumulator" ,"faux_source" ,drop__distribution=drop
 def test():
   dirpa = dirpa__tester()
   data = dirpa / "data"
-  source = data / "mnt" / "Jizo" / "faux_source"
-  accumulator = data / "mnt" / "Jizo" / "faux_accumulator"
-  path__session = accumulator / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus"
+  path__session = corpus / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
   count = {"PASS": 0 ,"FAIL": 0}
 
   def check(text ,is__true ,detail=""):
@@ -162,53 +164,53 @@ def test():
     return "error:" not in said and "Traceback" not in said
 
   print("test_procedure")
-  command("data_dealloc" ,"run")
+  command("data_clecate" ,"run")
   command("faux_device" ,"make")
-  command("mount" ,"test" ,"faux_accumulator")
-  command("mount" ,"test" ,"faux_source" ,"read-only")
-  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
-  source__before = snapshot(source)
-  accumulator__before = snapshot(accumulator ,skip="Jizo_archive-tool_data")
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
+  retired__before = snapshot(retired)
+  corpus__before = snapshot(corpus ,skip="Jizo_archive-tool_data")
 
-  print("steps 1 to 4  the groups, the git projects sorted, the classes, the previews; the source read-only")
+  print("steps 1 to 4  the groups, the git projects sorted, the classes, the previews; the retired archive read-only")
   said = shell(SHELL__LOOK)
   check("no error at the prompt" ,is__clean(said) ,said)
-  check("1  nothing on the source is changed" ,snapshot(source) == source__before)
-  check("2  subsuming: demo-branch, demo-dirty, outer/sub" ,sorted(list__head("list_git-project_subsuming"))
-        == ["old/git/demo-branch" ,"old/git/demo-dirty" ,"old/git/outer/sub"] ,repr(list__head("list_git-project_subsuming")))
+  check("1  nothing on the retired archive is changed" ,snapshot(retired) == retired__before)
+  check("2  furthered: demo-branch, demo-dirty, outer/sub" ,sorted(list__head("list_git-project_furthered"))
+        == ["old/git/demo-branch" ,"old/git/demo-dirty" ,"old/git/outer/sub"] ,repr(list__head("list_git-project_furthered")))
   check("2  related: demo-diverged, outer" ,sorted(list__head("list_git-project_related"))
         == ["old/git/demo-diverged" ,"old/git/outer"] ,repr(list__head("list_git-project_related")))
-  check("2  new: other, and lib in the makefile group old/build/tool" ,sorted(list__head("list_git-project_new"))
-        == ["old/build/tool/lib" ,"old/git/other"] ,repr(list__head("list_git-project_new")))
-  check("2  hg: notes; makefile: old/build/tool" ,list__head("list_hg_source") == ["old/hg/notes"]
-        and list__head("list_makefile_source") == ["old/build/tool"]
-        ,repr((list__head("list_hg_source") ,list__head("list_makefile_source"))))
-  check("2  the lists are printed for the administrator" ,all(f"/mnt/Jizo/faux_source/{p}" in said for p in
+  check("2  unrepresented: other, and lib in the makefile group old/build/tool" ,sorted(list__head("list_git-project_unrepresented"))
+        == ["old/build/tool/lib" ,"old/git/other"] ,repr(list__head("list_git-project_unrepresented")))
+  check("2  hg: notes; makefile: old/build/tool" ,list__head("list_hg_retired") == ["old/hg/notes"]
+        and list__head("list_makefile_retired") == ["old/build/tool"]
+        ,repr((list__head("list_hg_retired") ,list__head("list_makefile_retired"))))
+  check("2  the lists are printed for the administrator" ,all(f"/mnt/Jizo/faux_retired/{p}" in said for p in
         ("old/git/demo-branch" ,"old/git/demo-diverged" ,"old/git/other" ,"old/hg/notes" ,"old/build/tool")) ,said)
-  check("3  the previews would delete two projects and four files" ,said.count("\n  would delete") == 6 ,said)
+  check("3  the previews would clecate two projects and four files" ,said.count("\n  would clecate") == 6 ,said)
 
-  print("step 5  the source mounted read-write: delete")
-  command("unmount" ,"test" ,"faux_source")
-  command("mount" ,"test" ,"faux_source")
-  said = shell(SHELL__DELETE)
+  print("step 5  the retired archive mounted read-write: clecate")
+  command("unmount" ,"test" ,"faux_retired")
+  command("mount" ,"test" ,"faux_retired")
+  said = shell(SHELL__CLECATE)
   check("no error at the prompt" ,is__clean(said) ,said)
-  after = snapshot(source)
-  removed = set(source__before) - set(after)
-  expected = {p for p in source__before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
+  after = snapshot(retired)
+  removed = set(retired__before) - set(after)
+  expected = {p for p in retired__before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
   expected |= {b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"
                ,b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo"}
   check("4  exactly the subsumed projects, the four files and the four directories are taken"
         ,removed == expected ,repr(sorted(removed ^ expected)))
   check("4  everything else is left as it was, the dangling link among it"
-        ,all(after.get(p) == v for p ,v in source__before.items() if p not in expected)
-        and set(after) <= set(source__before) ,repr(sorted(p for p ,v in after.items() if source__before.get(p) != v)))
-  check("5  the accumulator is as it was, but for the session"
-        ,snapshot(accumulator ,skip="Jizo_archive-tool_data") == accumulator__before)
+        ,all(after.get(p) == v for p ,v in retired__before.items() if p not in expected)
+        and set(after) <= set(retired__before) ,repr(sorted(p for p ,v in after.items() if retired__before.get(p) != v)))
+  check("5  the corpus is as it was, but for the session"
+        ,snapshot(corpus ,skip="Jizo_archive-tool_data") == corpus__before)
   check("6  the records: two projects, four files and four directories"
-        ,sorted(list__head("list_git-project_deleted")) == ["old/git/demo-old" ,"old/git/demo.git"]
-        and len(list__head("list_file_deleted")) == 4
-        and sorted(list__head("list_directory_deleted")) == ["deep" ,"deep/1" ,"deep/1/2" ,"old/photo"]
-        ,repr((list__head("list_git-project_deleted") ,list__head("list_file_deleted") ,list__head("list_directory_deleted"))))
+        ,sorted(list__head("list_git-project_clecated")) == ["old/git/demo-old" ,"old/git/demo.git"]
+        and len(list__head("list_file_clecated")) == 4
+        and sorted(list__head("list_directory_clecated")) == ["deep" ,"deep/1" ,"deep/1/2" ,"old/photo"]
+        ,repr((list__head("list_git-project_clecated") ,list__head("list_file_clecated") ,list__head("list_directory_clecated"))))
 
   print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
   return 0 if count["FAIL"] == 0 else 1
@@ -226,13 +228,14 @@ def CLI(argv=None):
     print("Error: run test_procedure with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
+    Test.PATH__check()
     return test()
-  except TestError as error:
+  except (TestError ,Test.TestError) as error:
     print(f"Error: {error}" ,file=sys.stderr)
     return 1
   finally:
-    # the test data is deleted whatever happened, so no view is left mounted
-    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+    # the test data is clecated whatever happened, so no view is left mounted
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
 
 if __name__ == "__main__":
   sys.exit(CLI())

@@ -1,0 +1,177 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_git_clecate
+
+Test git_project__clecate on fresh faux devices, then clecate the test data.
+It runs in the tester role, under the tester's account.
+
+  1  the git projects of both storages are listed, and the retired archive's sorted:
+     demo-old and demo.git are subsumed; demo-branch and demo-dirty, ahead
+     of the corpus's demo, furthered; demo-diverged related; other unrepresented;
+     outer, whose nested project sub has a branch the corpus lacks,
+     related, and sub furthered
+  2  with the retired archive mounted read-only, a preview names demo-old and
+     demo.git, and the clecate clecates neither, saying the storage is
+     read-only
+  3  the retired archive mounted read-write, the clecate clecates demo-old and
+     demo.git, and leaves every other project, outer and its sub among them,
+     and the corpus's projects
+  4  the record: the variable clecated holds each project clecated, with the
+     corpus project that held it
+
+It checks the storage and the session database themselves, not only what
+the shell prints. Each check prints PASS or FAIL; the exit status is 0 when
+every check passes, and 1 otherwise.
+
+Usage: test_git_clecate run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,re ,sqlite3 ,subprocess ,sys
+from pathlib import Path
+import Test
+
+
+class TestError(Exception):
+  pass
+
+
+def dirpa__tester():
+  repo_home = os.environ.get("REPO_HOME")
+  if not repo_home:
+    raise TestError("REPO_HOME is not set; enter the tester role with ./setup tester")
+  return Path(os.path.realpath(repo_home)) / "tester"
+
+def command(*argument ,input=None):
+  "run a command of the tester role; its output; refused when it fails"
+  result = subprocess.run(list(argument) ,input=input ,capture_output=True ,text=True ,cwd=dirpa__tester())
+  if result.returncode != 0:
+    raise TestError(f"{' '.join(argument)} failed:\n{result.stdout}{result.stderr}")
+  return result.stdout + result.stderr
+
+def shell(text):
+  "run the lines of text at Jizo's shell prompt; the shell's output"
+  return command("Jizo_start" ,input=text)
+
+
+SHELL__LIST = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_git-project_corpus" ,"path" ,"the git projects on the corpus")
+ls_git_project("/mnt/Jizo/faux_corpus" ,"list_git-project_corpus")
+Archive.Variable.declare("list_special_retired" ,"path" ,"the files on the retired archive that are not archive data")
+ls_Jizo_special("/mnt/Jizo/faux_retired" ,"list_special_retired")
+Archive.Variable.declare("list_git-project_retired" ,"path" ,"the git projects on the retired archive")
+ls_git_project("/mnt/Jizo/faux_retired" ,"list_git-project_retired" ,exclude="list_special_retired")
+Archive.Variable.declare("list_git-project_subsumed" ,"path" ,"retired projects the corpus has all of")
+Archive.Variable.declare("list_git-project_furthered" ,"path" ,"retired projects that hold all of a corpus project, and more")
+Archive.Variable.declare("list_git-project_related" ,"path" ,"retired projects that have diverged from the corpus's")
+Archive.Variable.declare("list_git-project_unrepresented" ,"path" ,"retired projects that share no history with the corpus's")
+make__list__git_relation("list_git-project_corpus" ,"list_git-project_retired" ,"list_git-project_subsumed" ,"list_git-project_furthered" ,"list_git-project_related" ,"list_git-project_unrepresented")
+Archive.Variable.declare("list_git-project_clecated" ,"path" ,"the retired projects clecated, each with the corpus project that held it")
+git_project__clecate("list_git-project_subsumed" ,"list_git-project_clecated" ,preview=True)
+git_project__clecate("list_git-project_subsumed" ,"list_git-project_clecated")
+"""
+
+SHELL__CLECATE = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+git_project__clecate("list_git-project_subsumed" ,"list_git-project_clecated")
+Archive.Variable.print("list_git-project_clecated")
+"""
+
+
+# --------------------------------------------------------------------------------
+# the test
+
+def test():
+  dirpa = dirpa__tester()
+  data = dirpa / "data"
+  retired = data / "mnt" / "Jizo" / "faux_retired" / "old" / "git"
+  corpus = data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Account-Tree" / "account-data" / "Thomas·developer" / "project" / "demo"
+  count = {"PASS": 0 ,"FAIL": 0}
+
+  def check(text ,is__true ,detail=""):
+    result = "PASS" if is__true else "FAIL"
+    count[result] += 1
+    print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
+
+  print("test_git_clecate")
+  command("data_clecate" ,"run")
+  command("faux_device" ,"make")
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
+
+  print("1, 2  list and sort the projects; preview, and clecate from a read-only retired")
+  said = shell(SHELL__LIST)
+  check("demo-old and demo.git are subsumed" ,"subsumed        /mnt/Jizo/faux_retired/old/git/demo-old" in said
+        and "subsumed        /mnt/Jizo/faux_retired/old/git/demo.git" in said ,said)
+  check("outer is related: its nested sub is not subsumed" ,"related         /mnt/Jizo/faux_retired/old/git/outer  "
+        "(the project nested in it at old/git/outer/sub is not subsumed)" in said ,said)
+  sort = {kind: sorted(re.findall(rf"^  {kind} +/mnt/Jizo/faux_retired/old/git/(\S+)" ,said ,re.M))
+          for kind in ("subsumed" ,"furthered" ,"related" ,"unrepresented")}
+  check("each project is sorted to its list"
+        ,sort == {"subsumed": ["demo-old" ,"demo.git"] ,"furthered": ["demo-branch" ,"demo-dirty" ,"outer/sub"]
+                  ,"related": ["demo-diverged" ,"outer"] ,"unrepresented": ["other"]} ,repr(sort))
+  check("the preview would clecate demo-old and demo.git" ,said.count("\n  would clecate") == 2 ,said)
+  check("a read-only retired clecates nothing, and says why" ,said.count("mounted read-only") == 2 ,said)
+  check("demo-old and demo.git are there still" ,(retired / "demo-old").is_dir() and (retired / "demo.git").is_dir())
+
+  print("3, 4  the retired archive mounted read-write: clecate, and the record")
+  command("unmount" ,"test" ,"faux_retired")
+  command("mount" ,"test" ,"faux_retired")
+  said = shell(SHELL__CLECATE)
+  check("demo-old and demo.git are clecated" ,not (retired / "demo-old").exists() and not (retired / "demo.git").exists()
+        and said.count("\n  clecated ") == 2 ,said)
+  check("every other project is left, outer and its sub among them"
+        ,all((retired / n / ".git").is_dir() for n in ("demo-branch" ,"demo-dirty" ,"demo-diverged" ,"other" ,"outer" ,"outer/sub"))
+        and (retired / "worktree" / ".git").is_file() ,said)
+  check("the corpus's projects are left, with their commits" ,(corpus / ".git").is_dir()
+        and subprocess.run(["git" ,"-C" ,str(corpus) ,"rev-list" ,"--count" ,"--all"] ,capture_output=True ,text=True
+                           ).stdout.strip() == "3"
+        and (corpus.parent / "outer" / "sub" / ".git").is_dir())
+
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  member = connection.execute(
+    "SELECT e.member ,e.position ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node"
+    " JOIN Jizo__variable v ON v.id = e.variable WHERE v.name = 'list_git-project_clecated' ORDER BY e.member ,e.position").fetchall()
+  path__demo = "home/Account-Tree/account-data/Thomas·developer/project/demo".encode()
+  check("the record holds each project clecated, then the corpus project that held it"
+        ,[(m ,p ,bytes(path)) for m ,p ,path in member]
+        == [(0 ,0 ,b"old/git/demo-old") ,(0 ,1 ,path__demo) ,(1 ,0 ,b"old/git/demo.git") ,(1 ,1 ,path__demo)]
+        ,repr(member))
+  connection.close()
+
+  print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
+  return 0 if count["FAIL"] == 0 else 1
+
+
+# --------------------------------------------------------------------------------
+# command line
+
+def CLI(argv=None):
+  if argv is None: argv = sys.argv[1:]
+  if not argv or argv[0] in ("help" ,"-h" ,"--help"):
+    print(__doc__.strip())
+    return 0
+  if argv != ["run"]:
+    print("Error: run test_git_clecate with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  try:
+    Test.PATH__check()
+    return test()
+  except (TestError ,Test.TestError) as error:
+    print(f"Error: {error}" ,file=sys.stderr)
+    return 1
+  finally:
+    # the test data is clecated whatever happened, so no view is left mounted
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+
+if __name__ == "__main__":
+  sys.exit(CLI())

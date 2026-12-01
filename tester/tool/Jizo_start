@@ -1,2 +1,2 @@
 #!/bin/bash
-shell "$REPO_HOME/tester/data/mnt/Jizo/faux_accumulator/home/Jizo_archive-tool_data" FI Jizo
+Jizo "$REPO_HOME/tester/data/mnt/Jizo/faux_corpus/home/Jizo_archive-tool_data" FI Archive

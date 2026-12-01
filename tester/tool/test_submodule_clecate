@@ -1,0 +1,166 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_submodule_clecate
+
+Test git_project__clecate and Archive.Record.restore on submodules, whose
+.git is a file naming a repository in the .git/modules of the project
+holding them, on fresh faux devices; then clecate the test data. It runs in
+the tester role, under the tester's account.
+
+The retired archive is given two projects, each holding the submodule lib,
+added with git submodule add from the corpus's demo, so lib's commits are
+demo's:
+
+  old/git/host       its own commits are on the corpus too, in the clone
+                     Thomas·developer/project/host: host and lib subsumed
+  old/git/host-kept  a project of its own: unrepresented, its lib subsumed
+
+  1  the sorting: host, host/lib and host-kept/lib subsumed; host-kept
+     unrepresented
+  2  the preview names each submodule's repository, and clecates nothing
+  3  the clecate, the retired archive read-write: host-kept/lib's directory
+     is left empty and its repository, host-kept/.git/modules/lib, is gone;
+     host-kept keeps its reference to lib, its status clean; host and its
+     lib are gone
+  4  each submodule's record keeps its .git file, and its repository's
+     files under .git/
+  5  the restore: host, then each lib, its repository where its .git file
+     names it, its HEAD the commit host and host-kept name, and each
+     project's status clean
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_submodule_clecate run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import subprocess ,sys
+import Test
+
+DEVELOPER = "home/Account-Tree/account-data/Thomas·developer/project"
+ENV__GIT = {"PATH": "/usr/bin:/bin" ,"LC_ALL": "C" ,"HOME": "/nonexistent" ,"GIT_CONFIG_GLOBAL": "/dev/null"
+            ,"GIT_CONFIG_NOSYSTEM": "1" ,"GIT_AUTHOR_NAME": "Faux" ,"GIT_AUTHOR_EMAIL": "faux@example.com"
+            ,"GIT_COMMITTER_NAME": "Faux" ,"GIT_COMMITTER_EMAIL": "faux@example.com"
+            ,"GIT_AUTHOR_DATE": "2020-04-01T00:00:00Z" ,"GIT_COMMITTER_DATE": "2020-04-01T00:00:00Z"}
+
+SHELL__LIST = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Archive.Variable.declare("list_git-project_corpus" ,"path" ,"the git projects on the corpus")
+ls_git_project("/mnt/Jizo/faux_corpus" ,"list_git-project_corpus")
+Archive.Variable.declare("list_special_retired" ,"path" ,"Jizo's data on the retired archive")
+ls_Jizo_special("/mnt/Jizo/faux_retired" ,"list_special_retired")
+Archive.Variable.declare("list_git-project_retired" ,"path" ,"the git projects on the retired archive")
+ls_git_project("/mnt/Jizo/faux_retired" ,"list_git-project_retired" ,exclude="list_special_retired")
+Archive.Variable.declare("list_git-project_subsumed" ,"path" ,"retired projects the corpus has all of")
+Archive.Variable.declare("list_git-project_furthered" ,"path" ,"retired projects that hold all of a corpus project, and more")
+Archive.Variable.declare("list_git-project_related" ,"path" ,"retired projects that have diverged from the corpus's")
+Archive.Variable.declare("list_git-project_unrepresented" ,"path" ,"retired projects that share no history with the corpus's")
+make__list__git_relation("list_git-project_corpus" ,"list_git-project_retired" ,"list_git-project_subsumed" ,"list_git-project_furthered" ,"list_git-project_related" ,"list_git-project_unrepresented")
+Archive.Variable.declare("list_git-project_host" ,"path" ,"the subsumed projects host, host/lib and host-kept/lib")
+make__list__drop("list_git-project_subsumed" ,["/mnt/Jizo/faux_retired/old/git/demo-old" ,"/mnt/Jizo/faux_retired/old/git/demo.git"] ,"list_git-project_host")
+Archive.Variable.declare("list_git-project_clecated" ,"path" ,"the retired projects clecated, each with the corpus project that held it")
+git_project__clecate("list_git-project_host" ,"list_git-project_clecated" ,preview=True)
+"""
+
+SHELL__CLECATE = """\
+Shell.Scope.insert(-1 ,Archive.Clecate)
+git_project__clecate("list_git-project_host" ,"list_git-project_clecated")
+"""
+
+SHELL__RESTORE = """\
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the projects restored")
+restore("list_git-project_clecated" ,"list_restored")
+"""
+
+
+def git(fpa ,*argument):
+  "git's output, run in fpa"
+  result = subprocess.run(["git" ,"-c" ,"init.defaultBranch=main" ,"-c" ,"protocol.file.allow=always" ,"-C" ,str(fpa)]
+                          + list(argument) ,capture_output=True ,text=True ,env=ENV__GIT)
+  if result.returncode != 0:
+    raise Test.TestError(f"git {' '.join(argument)} in {fpa} failed:\n{result.stderr}")
+  return result.stdout.strip()
+
+def host__make(fpa ,demo ,text):
+  "a project at fpa holding the submodule lib, added from demo, with one commit of its own"
+  fpa.mkdir(parents=True)
+  git(fpa ,"init" ,"-q")
+  (fpa / "README").write_text(text)
+  git(fpa ,"submodule" ,"add" ,"-q" ,str(demo) ,"lib")
+  git(fpa ,"add" ,"README")
+  git(fpa ,"commit" ,"-q" ,"-m" ,text.strip())
+
+def fixture(device):
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  demo = corpus / DEVELOPER / "demo"
+  host__make(retired / "old" / "git" / "host" ,demo ,"host\n")
+  host__make(retired / "old" / "git" / "host-kept" ,demo ,"host-kept, a project of its own\n")
+  # the corpus holds host's commits in a clone, its submodule not checked out
+  git(corpus / DEVELOPER ,"clone" ,"-q" ,str(retired / "old" / "git" / "host") ,"host")
+
+def status(fpa):
+  return git(fpa ,"status" ,"--porcelain=v1" ,"--untracked-files=all" ,"--ignored")
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  git__retired = data / "mnt" / "Jizo" / "faux_retired" / "old" / "git"
+  host ,kept = git__retired / "host" ,git__retired / "host-kept"
+  check = Test.Check()
+  print("test_submodule_clecate")
+  Test.setup(fixture)
+  head = git(kept / "lib" ,"rev-parse" ,"HEAD")
+
+  said = Test.shell(SHELL__LIST)
+  check("1  host, host/lib and host-kept/lib are subsumed"
+        ,all(f"subsumed        /mnt/Jizo/faux_retired/old/git/{p}  " in said for p in ("host" ,"host/lib" ,"host-kept/lib"))
+        ,said[-3000:])
+  check("1  host-kept is unrepresented" ,"unrepresented   /mnt/Jizo/faux_retired/old/git/host-kept  " in said ,said[-3000:])
+  check("2  the preview names each submodule's repository"
+        ,"a submodule, with its repository /mnt/Jizo/faux_retired/old/git/host-kept/.git/modules/lib" in said
+        and "a submodule, with its repository /mnt/Jizo/faux_retired/old/git/host/.git/modules/lib" in said
+        and said.count("would clecate   /mnt/Jizo/faux_retired/old/git/host") == 3 ,said[-3000:])
+  check("2  nothing is clecated" ,(kept / ".git" / "modules" / "lib").is_dir() and (host / "lib" / ".git").is_file())
+
+  Test.retired__read_write()
+  said = Test.shell(SHELL__CLECATE)
+  check("3  the clecate is clean" ,Test.is__clean(said) and said.count("\n  clecated ") == 3 ,said[-3000:])
+  check("3  host-kept/lib's directory is left empty, its repository gone"
+        ,(kept / "lib").is_dir() and not any((kept / "lib").iterdir()) and not (kept / ".git" / "modules" / "lib").exists())
+  check("3  host-kept keeps its reference to lib, its status clean"
+        ,git(kept ,"ls-tree" ,"HEAD" ,"lib").split()[2:3] == [head] and status(kept) == "" ,status(kept))
+  check("3  host is gone, with its lib" ,not host.exists())
+
+  connection = Test.db()
+  row = dict(connection.execute(
+    "SELECT n.path ,group_concat(CAST(g.path AS TEXT) ,'|') FROM Jizo__clecate__git_file g JOIN Jizo__node n ON n.id = g.node"
+    " WHERE n.path LIKE '%/lib' GROUP BY n.path").fetchall())
+  content = connection.execute(
+    "SELECT g.content FROM Jizo__clecate__git_file g JOIN Jizo__node n ON n.id = g.node"
+    " WHERE CAST(n.path AS TEXT) = 'old/git/host-kept/lib' AND CAST(g.path AS TEXT) = '.git'").fetchone()
+  connection.close()
+  path__kept = b"old/git/host-kept/lib"
+  check("4  a submodule's record keeps its .git file, naming its repository"
+        ,content is not None and bytes(content[0]).strip() == b"gitdir: ../.git/modules/lib" ,repr(content))
+  check("4  and its repository's files, under .git/, but the objects and the index"
+        ,path__kept in row and all(p in row[path__kept].split("|") for p in (".git/HEAD" ,".git/config" ,".git/refs/heads/main"))
+        and not any(p.startswith(".git/objects/") or p == ".git/index" for p in row[path__kept].split("|")) ,repr(row))
+
+  said = Test.shell(SHELL__RESTORE)
+  check("5  the restore is clean" ,Test.is__clean(said) and said.count("\n  restored ") == 3 ,said[-3000:])
+  for name ,fpa in (("host-kept" ,kept) ,("host" ,host)):
+    check(f"5  {name}/lib's repository is where its .git file names it, its HEAD the commit {name} names"
+          ,(fpa / "lib" / ".git").is_file() and (fpa / ".git" / "modules" / "lib" / "HEAD").is_file()
+          and git(fpa / "lib" ,"rev-parse" ,"HEAD") == head and (fpa / "lib" / "README").is_file())
+    check(f"5  {name} and its lib have a clean status" ,status(fpa) == "" and status(fpa / "lib") == ""
+          ,status(fpa) + " | " + status(fpa / "lib"))
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_submodule_clecate" ,__doc__ ,test))

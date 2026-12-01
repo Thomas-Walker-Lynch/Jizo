@@ -3,12 +3,12 @@
 """
 test_group
 
-Test ls_group and make__list__group on fresh faux devices, then delete the
+Test ls_group and make__list__group on fresh faux devices, then clecate the
 test data. It runs in the tester role, under the tester's account.
 
-  1  ls_group finds the accumulator's groups: git, demo, outer and outer's
+  1  ls_group finds the corpus's groups: git, demo, outer and outer's
      nested sub; makefile, tool, whose src/Makefile is tool's own
-  2  ls_group finds the source's groups: git, the eight working trees, lib
+  2  ls_group finds the retired archive's groups: git, the eight working trees, lib
      among them, a git project inside the makefile group tool; git-bare,
      demo.git; hg, notes; makefile, build/tool, once
   3  nothing inside .git is looked at: no group is found below one
@@ -17,7 +17,7 @@ test data. It runs in the tester role, under the tester's account.
 
 It checks the session database itself, not only what the shell prints.
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_group run
@@ -28,6 +28,7 @@ Usage: test_group run
 
 import os ,sqlite3 ,subprocess ,sys
 from pathlib import Path
+import Test
 
 
 class TestError(Exception):
@@ -49,16 +50,18 @@ def command(*argument ,input=None):
 
 
 SHELL__GROUP = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_group_accumulator" ,"equivalence_class" ,"the groups on the accumulator, by type")
-ls_group("/mnt/Jizo/faux_accumulator" ,"list_group_accumulator")
-declare("list_group_source" ,"equivalence_class" ,"the groups on the source, by type")
-ls_group("/mnt/Jizo/faux_source" ,"list_group_source")
-declare("list_git-project_source" ,"path" ,"the git projects on the source, by ls_git_project")
-ls_git_project("/mnt/Jizo/faux_source" ,"list_git-project_source")
-declare("list_git-project_source_by-group" ,"path" ,"the git projects on the source, by ls_group")
-make__list__group("list_group_source" ,["git" ,"git-bare"] ,"list_git-project_source_by-group")
-Jizo.Variable.print("list_group_source")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_group_corpus" ,"equivalence_class" ,"the groups on the corpus, by type")
+ls_group("/mnt/Jizo/faux_corpus" ,"list_group_corpus")
+Archive.Variable.declare("list_group_retired" ,"equivalence_class" ,"the groups on the retired archive, by type")
+ls_group("/mnt/Jizo/faux_retired" ,"list_group_retired")
+Archive.Variable.declare("list_git-project_retired" ,"path" ,"the git projects on the retired archive, by ls_git_project")
+ls_git_project("/mnt/Jizo/faux_retired" ,"list_git-project_retired")
+Archive.Variable.declare("list_git-project_retired_by-group" ,"path" ,"the git projects on the retired archive, by ls_group")
+make__list__group("list_group_retired" ,["git" ,"git-bare"] ,"list_git-project_retired_by-group")
+Archive.Variable.print("list_group_retired")
 """
 
 
@@ -73,7 +76,7 @@ def test():
     print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
 
   def session():
-    return sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+    return sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
 
   def groups(name ,prefix):
     "key -> the set of paths of that class, each relative to the prefix"
@@ -96,25 +99,25 @@ def test():
     return found
 
   print("test_group")
-  command("data_dealloc" ,"run")
+  command("data_clecate" ,"run")
   command("faux_device" ,"make")
-  command("mount" ,"test" ,"faux_accumulator")
-  command("mount" ,"test" ,"faux_source" ,"read-only")
-  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
   said = command("Jizo_start" ,input=SHELL__GROUP)
   check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
 
-  accumulator = groups("list_group_accumulator" ,"home/Account-Tree/account-data/Thomas·developer/project/")
-  check("the accumulator's groups" ,accumulator == {"git": {"demo" ,"outer" ,"outer/sub"} ,"makefile": {"tool"}} ,repr(accumulator))
-  source = groups("list_group_source" ,"old/")
-  check("the source's groups" ,source == {
+  corpus = groups("list_group_corpus" ,"home/Account-Tree/account-data/Thomas·developer/project/")
+  check("the corpus's groups" ,corpus == {"git": {"demo" ,"outer" ,"outer/sub"} ,"makefile": {"tool"}} ,repr(corpus))
+  retired = groups("list_group_retired" ,"old/")
+  check("the retired archive's groups" ,retired == {
     "git": {"git/demo-branch" ,"git/demo-diverged" ,"git/demo-dirty" ,"git/demo-old" ,"git/other" ,"git/outer"
             ,"git/outer/sub" ,"git/worktree" ,"build/tool/lib"}
-    ,"git-bare": {"git/demo.git"} ,"hg": {"hg/notes"} ,"makefile": {"build/tool"}} ,repr(source))
-  check("no group is found inside a .git" ,not any("/.git" in p for c in list(accumulator.values()) + list(source.values()) for p in c))
+    ,"git-bare": {"git/demo.git"} ,"hg": {"hg/notes"} ,"makefile": {"build/tool"}} ,repr(retired))
+  check("no group is found inside a .git" ,not any("/.git" in p for c in list(corpus.values()) + list(retired.values()) for p in c))
   check("make__list__group lists what ls_git_project lists"
-        ,paths("list_git-project_source_by-group") == paths("list_git-project_source")
-        ,repr(paths("list_git-project_source_by-group") ^ paths("list_git-project_source")))
+        ,paths("list_git-project_retired_by-group") == paths("list_git-project_retired")
+        ,repr(paths("list_git-project_retired_by-group") ^ paths("list_git-project_retired")))
 
   print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
   return 0 if count["FAIL"] == 0 else 1
@@ -129,12 +132,13 @@ def CLI(argv=None):
     print("Error: run test_group with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
+    Test.PATH__check()
     return test()
-  except TestError as error:
+  except (TestError ,Test.TestError) as error:
     print(f"Error: {error}" ,file=sys.stderr)
     return 1
   finally:
-    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
 
 if __name__ == "__main__":
   sys.exit(CLI())

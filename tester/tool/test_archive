@@ -3,35 +3,35 @@
 """
 test_archive
 
-Test ls_archive and archive__thin, and the restore of what they deleted, on
-fresh faux devices with files of this test's own added, then delete the test
+Test ls_archive and archive__thin, and the restore of what they clecated, on
+fresh faux devices with files of this test's own added, then clecate the test
 data. It runs the procedure of test_procedure. It runs in the tester role,
 under the tester's account.
 
-Added to the accumulator: Thomas·archive/docs/report.txt and notes.txt; and
-Thomas·archive/zips/copy.zip. Added to the source, in old/zip:
+Added to the corpus: Thomas·archive/docs/report.txt and notes.txt; and
+Thomas·archive/zips/copy.zip. Added to the retired archive, in old/zip:
 
   all-dup.zip    docs/, docs/report.txt and docs/notes.txt, all on the
-                 accumulator
-  mixed.tar.gz   docs/, docs/report.txt, on the accumulator, docs/unique.txt,
+                 corpus
+  mixed.tar.gz   docs/, docs/report.txt, on the corpus, docs/unique.txt,
                  not, and docs/link, a symbolic link to report.txt
-  unique.zip     only.txt, not on the accumulator
-  copy.zip       the same bytes as the accumulator's copy.zip
+  unique.zip     only.txt, not on the corpus
+  copy.zip       the same bytes as the corpus's copy.zip
   report.docx    a zip inside, holding report.txt: a document, not an
                  archive
 
   1  ls_archive looks into all-dup.zip, mixed.tar.gz and unique.zip; not
      copy.zip, a duplicate whole, nor report.docx
-  2  the preview would delete all-dup.zip and thin mixed.tar.gz
-  3  all-dup.zip is deleted; mixed.tar.gz holds docs/, docs/unique.txt and
+  2  the preview would clecate all-dup.zip and thin mixed.tar.gz
+  3  all-dup.zip is clecated; mixed.tar.gz holds docs/, docs/unique.txt and
      docs/link, and not docs/report.txt, and has its modification time;
-     unique.zip and report.docx are as they were; copy.zip is deleted whole
-     by file__delete
+     unique.zip and report.docx are as they were; copy.zip is clecated whole
+     by file__clecate
   4  the restore writes all-dup.zip and mixed.tar.gz again whole: the same
      members, with the same names, types, modes, times, links and content
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_archive run
@@ -88,26 +88,28 @@ def listing(path):
   return found
 
 def fixture(device):
-  accumulator ,source = device / "faux_accumulator" ,device / "faux_source"
-  Test.file__write(accumulator / HOME / "docs" / "report.txt" ,REPORT)
-  Test.file__write(accumulator / HOME / "docs" / "notes.txt" ,NOTES)
-  zip__make(accumulator / HOME / "zips" / "copy.zip" ,[("a/" ,b"") ,("a/x.txt" ,b"x in the copied zip\n")])
-  zips = source / "old" / "zip"
+  corpus ,retired = device / "faux_corpus" ,device / "faux_retired"
+  Test.file__write(corpus / HOME / "docs" / "report.txt" ,REPORT)
+  Test.file__write(corpus / HOME / "docs" / "notes.txt" ,NOTES)
+  zip__make(corpus / HOME / "zips" / "copy.zip" ,[("a/" ,b"") ,("a/x.txt" ,b"x in the copied zip\n")])
+  zips = retired / "old" / "zip"
   zip__make(zips / "all-dup.zip" ,[("docs/" ,b"") ,("docs/report.txt" ,REPORT) ,("docs/notes.txt" ,NOTES)])
   tar__make(zips / "mixed.tar.gz")
   zip__make(zips / "unique.zip" ,[("only.txt" ,ONLY)])
-  Test.file__write(zips / "copy.zip" ,(accumulator / HOME / "zips" / "copy.zip").read_bytes())
+  Test.file__write(zips / "copy.zip" ,(corpus / HOME / "zips" / "copy.zip").read_bytes())
   zip__make(zips / "report.docx" ,[("word/report.txt" ,REPORT)])
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore(["list_directory_deleted" ,"list_archive_deleted"] ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore(["list_directory_clecated" ,"list_archive_clecated"] ,"list_restored")
 """
 
 def test():
   data = Test.dirpa__tester() / "data"
-  zips = data / "mnt" / "Jizo" / "faux_source" / "old" / "zip"
+  zips = data / "mnt" / "Jizo" / "faux_retired" / "old" / "zip"
   module = Test.procedure()
   check = Test.Check()
   print("test_archive")
@@ -118,24 +120,24 @@ def test():
 
   said = Test.shell(module.SHELL__LOOK)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  looked = sorted(m[0][0][1] for m in Test.members("list_archive_source"))
+  looked = sorted(m[0][0][1] for m in Test.members("list_archive_retired"))
   check("1  ls_archive looks into all-dup.zip, mixed.tar.gz and unique.zip alone"
         ,looked == ["old/zip/all-dup.zip" ,"old/zip/mixed.tar.gz" ,"old/zip/unique.zip"] ,repr(looked))
-  check("2  the preview would delete all-dup.zip and thin mixed.tar.gz"
-        ,"would delete    /mnt/Jizo/faux_source/old/zip/all-dup.zip" in said
-        and "thinned         /mnt/Jizo/faux_source/old/zip/mixed.tar.gz" in said ,said)
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE)
+  check("2  the preview would clecate all-dup.zip and thin mixed.tar.gz"
+        ,"would clecate   /mnt/Jizo/faux_retired/old/zip/all-dup.zip" in said
+        and "thinned         /mnt/Jizo/faux_retired/old/zip/mixed.tar.gz" in said ,said)
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  check("3  all-dup.zip is deleted" ,not (zips / "all-dup.zip").exists() ,said)
+  check("3  all-dup.zip is clecated" ,not (zips / "all-dup.zip").exists() ,said)
   thinned = [(m[0] ,m[1] ,m[4]) for m in listing(zips / "mixed.tar.gz")] if (zips / "mixed.tar.gz").exists() else None
   check("3  mixed.tar.gz holds docs/, docs/unique.txt and docs/link alone, with its time"
         ,thinned == [("docs" ,tarfile.DIRTYPE ,"") ,("docs/unique.txt" ,tarfile.REGTYPE ,"") ,("docs/link" ,tarfile.SYMTYPE ,"report.txt")]
         and os.lstat(zips / "mixed.tar.gz").st_mtime_ns == time__mixed ,repr(thinned))
   check("3  unique.zip and report.docx are as they were"
         ,all((zips / n).read_bytes() == b for n ,b in byte__before.items()))
-  check("3  copy.zip is deleted whole, by file__delete" ,not (zips / "copy.zip").exists()
-        and any(m[0][0][1] == "old/zip/copy.zip" for m in Test.members("list_file_deleted")))
+  check("3  copy.zip is clecated whole, by file__clecate" ,not (zips / "copy.zip").exists()
+        and any(m[0][0][1] == "old/zip/copy.zip" for m in Test.members("list_file_clecated")))
   said = Test.shell(SHELL__RESTORE)
   check("no error at the prompt" ,Test.is__clean(said) and "\n  left" not in said ,said)
   after = {n: listing(zips / n) if (zips / n).exists() else None for n in ("all-dup.zip" ,"mixed.tar.gz")}

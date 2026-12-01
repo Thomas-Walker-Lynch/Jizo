@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Jizo</title>
+    <script>
+      {
+        let dirpr_library = null;
+        try{ dirpr_library = localStorage.getItem("RT.dirpr_library"); }catch(e){}
+        window.RT = window.RT || {};
+        RT.dirpr_library = RT.dirpr_library || dirpr_library || "https://style.ReasoningTechnology.com/Manuscript";
+        document.write('<script src="' + RT.dirpr_library + '/Core/RT-Manuscript_make.js"><\/script>');
+      }
+    </script>
+    <script>
+      window.RT.theme_preference('inverse_wheat');
+      window.RT.load('Layout/paginate');
+      window.RT.load('Layout/article_tech_ref');
+      window.RT.load('Element/theme_selector');
+    </script>
+  </head>
+  <body>
+    <RT·theme-selector></RT·theme-selector>
+    <RT·article>
+      <RT·title
+        author="RT"
+        date="2026-11-30"
+        title="Jizo, a shell, and its Archive module">
+      </RT·title>
+
+      <RT·TOC level="1"></RT·TOC>
+
+      <h1>About this document</h1>
+
+      <p>
+        This document is both the design specification of Jizo and the manual for the person using it. The manual comes first: what Jizo is, the commands, a first session, the shell, and a chapter for each module, with a reference for each function. The design follows.
+      </p>
+
+      <h1>Purpose</h1>
+
+      <p>
+        Jizo is a shell: a Python prompt on a symbol table tree and a session database. Programs attach to it as <RT·term>modules</RT·term>, each a table of the tree, and a computation a module runs is kept in the session, so it is carried on after an interruption. Jizo comes with three modules: <RT·code>Shell</RT·code>, its own functions; <RT·code>Unix</RT·code>, a place held for the Unix commands as functions; and <RT·code>Archive</RT·code>, the archive tools.
+      </p>
+
+      <p>
+        Over the years the same files have been copied onto many hard drives and DVDs. The Archive module is a tool for accumulating a structured set of files while annotating the operations and keeping a record of the meta data for each.
+      </p>
+
+      <p>
+        The archive of record is the <RT·term>corpus archive</RT·term>, the <RT·term>corpus</RT·term> for short; here Eagle. The annotation database is held with the corpus. The corpus can be the storage of the Account-Tree project. A drive being drained into the corpus, and taken out of service, is a <RT·term>retired archive</RT·term>; here Raisinette. The Archive module finds what of a retired archive the corpus already represents, and reduces the retired archive by it, keeping a record of each clecate so that it can be undone. What is left on the retired archive is then integrated into the corpus.
+      </p>
+
+      <h1>Term</h1>
+
+      <p>
+        A <RT·term>storage</RT·term> is a persistent storage device. Its name is both its device name and the name of Jizo's view of it: in a real run the storage Raisinette is opened as <RT·code>/dev/mapper/Raisinette</RT·code>, and root mounts it for an account, which sees it at <RT·code>/mnt/Jizo/Raisinette</RT·code>, its <RT·term>root</RT·term>. Wherever a function asks for a storage, either form serves: <RT·code>"Eagle"</RT·code> or <RT·code>"/mnt/Jizo/Eagle"</RT·code>. A <RT·term>faux device</RT·term> is a directory made to look like a storage, for testing.
+      </p>
+
+      <p>
+        A <RT·term>datum</RT·term> is a value: what a file, a directory or a project holds, apart from where it is held. Placed in a memory, such as a file system, a datum is found at an <RT·term>address</RT·term> there, and is the contents of that place; the same datum can be found at many addresses, and the work is to find out which. A <RT·term>node</RT·term> is the session's record of an address on a storage: a path relative to the storage's root. A member of an archive file has a node too, named by the archive's path, <RT·code>//</RT·code>, and the member's name. A <RT·term>tree</RT·term> is a directory a walk starts from, given as a system path such as <RT·code>/mnt/Jizo/Raisinette/old</RT·code>.
+      </p>
+
+      <p>
+        A <RT·term>representative</RT·term> is one copy of a datum, at its address, that stands for the copies of it at other addresses. A <RT·term>corpus representative</RT·term> is a lasting copy on the corpus: a retired copy with one is <RT·term>represented</RT·term>, and can be clecated; one without is <RT·term>unrepresented</RT·term>, and is to be integrated. A <RT·term>retired representative</RT·term> is the one copy kept among duplicates on a retired archive. A corpus copy in a trash directory or a cache is <RT·term>ephemeral</RT·term>: the program that keeps it deletes from it when it likes, so it is never a representative. A <RT·term>corpus copy</RT·term>, made on a time stamp, is a backup of the corpus.
+      </p>
+
+      <p>
+        To <RT·term>clecate</RT·term> is to clean up, where there is anything to clean up, and deallocate: the inverse of make, which allocates and structures, either step trivial where there is nothing to it. A clecate frees the space a datum held on a retired archive; the substrate stays. Each is recorded before it is made, and undone, restored, from its record and its representative.
+      </p>
+
+      <p>
+        A <RT·term>variable</RT·term> holds a list, each <RT·term>member</RT·term> a list of nodes, in one or more <RT·term>parts</RT·term>; a member can carry a <RT·term>key</RT·term>. A variable is <RT·term>declared</RT·term> with a name, unique in the session, such as <RT·code>"list_file_clecated"</RT·code>, the <RT·term>printers</RT·term> that show it, and a documentation string saying what it holds and what it is for. An <RT·term>operation</RT·term> is a call of an Archive function that appends to variables: it is given variables by name, and paths, and returns nothing. A <RT·term>class</RT·term> is a member in two parts, the corpus's nodes, then the retired archive's, that share a length, a content, or a group type. What waits for a decision or a later step, such as the projects for limbo or for a new branch, is kept as a list in a variable, not moved into a staging directory: a list observes and leaves the retired archive's context as it was, and each function that acts checks its item again when it acts.
+      </p>
+
+      <p>
+        A <RT·term>session</RT·term> is a directory holding a database, <RT·code>session.sqlite3</RT·code>. Everything a computation needs in order to carry on after an interruption is kept there. An Archive session is on the corpus storage.
+      </p>
+
+      <p>
+        The modules' functions are arranged in a <RT·term>symbol table tree</RT·term>. A symbol is found by its <RT·term>address</RT·term>, the list of symbols from the root: <RT·code>['Archive' ,'Storage' ,'mount']</RT·code>. The <RT·term>scope list</RT·term> names the symbol tables whose entries are seen at the prompt by their bare names.
+      </p>
+
+      <h1>The commands</h1>
+
+      <RT·code>
+        Jizo &lt;dirp_session&gt; [FI &lt;program&gt;]* [init &lt;address&gt;]*
+        session [preview] make | reset &lt;dirp&gt;              a session in any directory
+        session_Archive [preview] [test] make &lt;storage dirp&gt;    make an Archive session
+        session_Archive [preview] [test] reset &lt;storage dirp&gt;   empty it for reuse
+        mount [preview] &lt;storage&gt; for &lt;account&gt; [read-only]    under root, installed
+        mount [preview] test &lt;storage&gt; [read-only]           under the tester's account
+        mount [test] list
+        unmount [preview] [test] &lt;storage&gt;
+        install preview | diff | run [from &lt;consumer dirp&gt;]   under root: install Jizo
+        install remove                                      under root: remove it
+
+        the tester's tools, in tester/tool:
+        faux_device make [large]                         make the faux devices
+        data_make                                        the faux devices, mounted, with a session
+        data_clecate preview | run                       unmount everything in tester/data, then clecate it
+        Jizo_start                                       Jizo on the test session
+        test_all run                                     every test, then a summary
+        test_&lt;name&gt; run                                  one test
+      </RT·code>
+
+      <p>
+        Each prints its usage when given no arguments. <RT·code>Jizo</RT·code> also prints its usage and returns when the session does not exist, is not a session, or a program named with <RT·code>FI</RT·code> refuses it.
+      </p>
+
+      <p>
+        Jizo ships with a <RT·code>session</RT·code> command of its own, <RT·code>session make &lt;dirp&gt;</RT·code> and <RT·code>session reset &lt;dirp&gt;</RT·code>, for sessions in any directory. The Archive module's, <RT·code>session_Archive</RT·code>, takes the root of the corpus storage instead, puts the session in the right place on it, makes the module's tables, and prints the session's path and the line that starts Jizo on it.
+      </p>
+
+      <p>
+        Root mounts a real storage, and names the account it is given to. That account then sees itself as the owner of every file on the storage: it can read them all, and on a storage mounted read-write change them, and it can reach nothing else it could not reach before. So Jizo runs under an ordinary account, with no privilege. Jizo comes in two directories: <RT·code>privileged</RT·code>, the commands root runs, <RT·code>mount</RT·code>, <RT·code>unmount</RT·code> and <RT·code>install</RT·code>; and <RT·code>unprivileged</RT·code>, everything else, for any account. <RT·code>install</RT·code> copies both into <RT·code>/usr/local/lib/Jizo</RT·code>, owned by root, and both are run from there, never from a checkout (see Installing). An account puts the one on its <RT·code>PATH</RT·code>:
+      </p>
+
+      <RT·code>
+        export PATH=/usr/local/lib/Jizo/unprivileged:$PATH
+      </RT·code>
+
+      <p>
+        and root gives the full path of a privileged command, or works with that directory as its working directory. In a test, the commands run under the tester's own account, from <RT·code>consumer/unprivileged</RT·code> and <RT·code>consumer/privileged</RT·code>.
+      </p>
+
+      <h1>A first session</h1>
+
+      <p>
+        This session reduces Raisinette by what Eagle holds, working under the account Thomas·developer. Both drives are opened, so they appear as <RT·code>/dev/mapper/Eagle</RT·code> and <RT·code>/dev/mapper/Raisinette</RT·code>. First, in a root shell, mount Eagle, and Raisinette read-only:
+      </p>
+
+      <RT·code>
+        /usr/local/lib/Jizo/privileged/mount Eagle for Thomas·developer
+        /usr/local/lib/Jizo/privileged/mount Raisinette for Thomas·developer read-only
+      </RT·code>
+
+      <p>
+        Then, under Thomas·developer, with <RT·code>/usr/local/lib/Jizo/unprivileged</RT·code> on its <RT·code>PATH</RT·code>:
+      </p>
+
+      <RT·code>
+        session_Archive make /mnt/Jizo/Eagle
+        Jizo /mnt/Jizo/Eagle/home/Jizo_archive-tool_data FI Archive
+      </RT·code>
+
+      <p>
+        <RT·code>session_Archive make</RT·code> is once per corpus; after it, the line it prints starts Jizo on the session. Then at the prompt, look:
+      </p>
+
+      <RT·code>
+        Archive.Procedure.retired__reduce("Eagle" ,"Raisinette" ,suffix="_Raisinette" ,preview=True)
+      </RT·code>
+
+      <p>
+        This changes nothing. It finds the groups on both storages, sorts Raisinette's git projects against Eagle's, lists the files, makes the classes, looks into the archives, and finds the older versions, the distributions and the temporary files; it prints what is for the administrator, and previews each clecate. The suffix is added to the name of every variable it declares, so the session can hold the variables of each retired.
+      </p>
+
+      <p>
+        An archive on the retired archive the corpus holds part of is written again without that part, in the <RT·term>scratchpad</RT·term>, a directory on another disk than the retired archive: by default <RT·code>/var/tmp/Jizo_scratchpad</RT·code>, on the computer's own disk, which an Account-Tree system leaves free, as the homes are on the storages. <RT·code>scratchpad="/some/where"</RT·code> gives another. An archive is left, and said, when the scratchpad has not the room for it; a scratchpad on the retired archive itself is refused. <RT·code>Archive.Report.state()</RT·code> says how much room it has.
+      </p>
+
+      <p>
+        Read what it prints: the git projects furthered beyond, related to, or unrepresented by Eagle's; the hg and makefile groups; the archives whose expansion is unclear; and the distributions. Note the path of each distribution not to be clecated. Then, in the root shell, mount Raisinette read-write:
+      </p>
+
+      <RT·code>
+        /usr/local/lib/Jizo/privileged/unmount Raisinette
+        /usr/local/lib/Jizo/privileged/mount Raisinette for Thomas·developer
+      </RT·code>
+
+      <p>
+        and at the prompt, reduce it:
+      </p>
+
+      <RT·code>
+        Archive.Procedure.retired__reduce("Eagle" ,"Raisinette" ,suffix="_Raisinette"
+                                         ,drop__distribution=["/mnt/Jizo/Raisinette/src/keep-this-1.0"])
+      </RT·code>
+
+      <p>
+        The second call uses the lists the first made, so what is clecated is what was read. It clecates, prints each clecate with the call that undoes it, prints the retired files whose content Eagle has only in its trash, for the administrator, and ends with the reduction report. <RT·code>Archive.Report.reduction("Raisinette")</RT·code> gives the report again; <RT·code>Archive.Report.history()</RT·code> says how it came about.
+      </p>
+
+      <h2>After an interruption</h2>
+
+      <p>
+        Any operation can be interrupted with Control-C, or by Jizo or the machine stopping. It stays running in the session database, and is carried on by the name of a variable it was appending to, in a later shell:
+      </p>
+
+      <RT·code>
+        Archive.Variable.running()          # the names of the variables an interrupted operation was appending to
+        Archive.Variable.resume("list_class_sha256_Raisinette")
+        Archive.Report.state()              # also says what is left running, and how to carry it on
+      </RT·code>
+
+      <p>
+        Nothing bound at the prompt is needed for this: the names are in the session database.
+      </p>
+
+      <p>
+        <RT·code>retired__reduce</RT·code> keeps its own place. Each line of a step is recorded in the session as it finishes, so an interrupted call says the line it stopped at, and the same call again passes over the finished lines, carries on the operation that line left running, and goes on from there:
+      </p>
+
+      <RT·code>
+        procedure> make__class__sha256("list_class_length_Raisinette" ,"list_class_sha256_Raisinette")
+        ^C
+        procedure: the look step stopped at its line 39: interrupted
+        procedure: call it again as before to carry it on, from where it stopped
+
+        Archive.Procedure.retired__reduce("Eagle" ,"Raisinette" ,suffix="_Raisinette" ,preview=True)
+        procedure: 38 of the 77 lines of the look step finished before; passed over
+        procedure: carrying on make__class__sha256 ...
+      </RT·code>
+
+      <p>
+        An error stops a step the same way, at its line; once the cause is put right, the call is made again. A look interrupted is finished with <RT·code>preview=True</RT·code> before anything is clecated.
+      </p>
+
+      <h2>Undoing</h2>
+
+      <p>
+        Every clecate is recorded before it is made, so it can be undone: from the record and the corpus for a duplicate, from the record and the corpus's projects for a git project, and from the archive for a file of an expansion in part. Temporary files and distributions are the exception: nothing of them is kept, and their records say so. Each clecate's line in the log names its record, <RT·code>&lt;operation&gt;:&lt;node&gt;</RT·code>, the operation that clecated and the node it clecated. The records are found by any part of a path, and undone by name:
+      </p>
+
+      <RT·code>
+        Archive.Record.find("a-copy")
+          31:121          file         2026-11-30T13:56:57Z     6 bytes  /mnt/Jizo/Raisinette/old/photo/a-copy.txt
+                          in list_file_clecated_Raisinette
+        1 clecate record whose path holds 'a-copy', not counting those undone
+
+        Archive.Record.undo("31:121")
+      </RT·code>
+
+      <p>
+        <RT·code>undo</RT·code> takes a list of records as well, and <RT·code>preview=True</RT·code> to say what it would put back. What it puts back is recorded in <RT·code>list_undone</RT·code>, declared the first time. <RT·code>find(text ,all=True)</RT·code> prints the clecates undone too, and by what. To undo every clecate of a variable, or those under a directory, at once, <RT·code>Archive.Record.restore</RT·code> remains.
+      </p>
+
+      <p>
+        A record has no number of its own: the clecate table is keyed by the operation and the node, and a number would be a change to the session's tables, which a session takes by being reset, losing its records.
+      </p>
+
+      <h1>Jizo, the shell</h1>
+
+      <p>
+        Jizo is a Python prompt on a symbol table tree and a session. It builds the tree, opens the session, runs the init functions, and then gives the person the prompt.
+      </p>
+
+      <h2>The symbol table tree</h2>
+
+      <p>
+        A symbol table is Jizo's own structure: a name, the bindings of its symbols to values, functions or variables, a list of child symbol tables, each with a name of its own, and the entries Python needs for its working. A table never has a binding and a child of the same name. The person sees a table's contents through the functions of <RT·code>Shell.SymbolTable</RT·code>, never the structure itself.
+      </p>
+
+      <p>
+        The root holds a child table for each module: <RT·code>Shell</RT·code>, Jizo's own functions, always, first; <RT·code>Unix</RT·code>, always; and each program named with an <RT·code>FI</RT·code> argument, such as <RT·code>Archive</RT·code>. A program is a Python package, a directory, or a module, a <RT·code>.py</RT·code> file. A package becomes a table whose children are its modules and packages, with bindings from its <RT·code>__init__.py</RT·code> when it has one. A module becomes a table of its bindings. A name starting with <RT·code>_</RT·code>, or bound to a module, goes to the table's Python entries, not its contents: a module's helpers and the modules it imports stay out of the tree.
+      </p>
+
+      <p>
+        <RT·code>FI Archive</RT·code> finds the package directory <RT·code>Archive</RT·code>, or the module <RT·code>Archive.py</RT·code>, in the directories of the environment variable <RT·code>FI_PATH</RT·code>, then in the <RT·code>FI</RT·code> directory beside the <RT·code>Jizo</RT·code> command, which holds Shell, Unix and Archive; the first found, a directory before a file in one directory. So <RT·code>FI_PATH</RT·code> is needed only for a program that does not come with Jizo. An <RT·code>FI</RT·code> argument holding a <RT·code>/</RT·code> is a path to the package or module.
+      </p>
+
+      <p>
+        <RT·code>SymbolTable.print_tree()</RT·code> prints the tree in 80 columns: each function with its arguments, then the first paragraph of its help, wrapped, each wrapped line indented under its entry; a function whose arguments do not fit on a line has them broken after an argument.
+      </p>
+
+      <h2>Scope</h2>
+
+      <p>
+        The prompt looks a name up in this order:
+      </p>
+
+      <ol>
+        <li><RT·term>local</RT·term>, the prompt's own table: what the person binds at the prompt. It is not kept; when Jizo ends it is gone, by design, since everything that must survive is in the session database.</li>
+        <li>each table on the scope list, in order. At the start the list holds <RT·code>['Shell']</RT·code>, then the root, so <RT·code>Scope</RT·code>, <RT·code>SymbolTable</RT·code>, <RT·code>Database</RT·code> and <RT·code>help</RT·code> are seen at once, and each module's table by its name, <RT·code>Unix</RT·code> and <RT·code>Archive</RT·code>.</li>
+        <li>Python's builtins.</li>
+      </ol>
+
+      <p>
+        A table in scope has its bindings, and its child tables, seen at the prompt by their bare names. At the prompt Python's dot is the namespace operator, so a child table is reached with it: <RT·code>Archive.Storage.mount(...)</RT·code>. A name the person has bound in local is never replaced by a table put in scope; <RT·code>Scope.insert</RT·code> names any it left alone, and any Python builtin the table's names now hide. <RT·code>Scope.insert(-1 ,Archive.List)</RT·code> puts the List functions in scope, so they are called by their bare names, <RT·code>ls(...)</RT·code>.
+      </p>
+
+      <h2>References and copy</h2>
+
+      <p>
+        Data moves by copy, which has a read end and a write end. A reference to an address gives both ends, and apply for a function:
+      </p>
+
+      <RT·code>
+        r = SymbolTable.reference(['Archive' ,'Storage' ,'mount'])
+        r.read()                    copy the bound value out of the tree
+        r.write(value)              copy a value into the binding
+        r.apply(argument ...)       call the function bound there
+        SymbolTable.copy(['A' ,'x'] ,['B' ,'x'])
+                                    copy a binding from one address to another
+      </RT·code>
+
+      <h2>Init</h2>
+
+      <p>
+        Each loaded module with an <RT·code>init</RT·code> function has it called with the connection to the session database, in the order the modules were loaded: this is where a module checks its tables, and reads its configuration from the session. The functions named with <RT·code>init</RT·code> arguments, dotted addresses such as <RT·code>Mine.start</RT·code>, are called after them, in the order given, before the first prompt. An init function holds no state a computation needs, so running it again after an interruption is safe.
+      </p>
+
+      <h2>Output and errors</h2>
+
+      <p>
+        A function called at the prompt says what it does; the same function called by another function is quiet. A module's work functions print nothing themselves: each is given an <RT·term>out</RT·term>, a function taking a line of text, and writes through it. The functions in the tree, those a person calls, give one that prints each line as it comes; the default drops it. A long operation prints a progress line now and then, so a person watching knows it is still going, and where.
+      </p>
+
+      <p>
+        A mistaken call prints one line beginning <RT·code>error:</RT·code> in place of a traceback, when the error is raised in the line typed. An error raised inside a function keeps its traceback, as it is a fault to be fixed. A name the prompt does not know is answered with the addresses where a symbol of that name is bound.
+      </p>
+
+      <h1>The Shell module</h1>
+
+      <p>
+        <RT·code>['Shell']</RT·code>, Jizo's own functions, in scope from the start.
+      </p>
+
+      <RT·code>
+        help([value])                        Jizo's help; given a table, or the address of one, its
+                                             tree; given the address of a binding, Python's help on
+                                             what is bound there; given anything else, Python's help
+      </RT·code>
+
+      <h2>Shell.SymbolTable</h2>
+
+      <RT·code>
+        reference(address)                   a reference: r.read(), r.write(value), r.apply(...)
+        copy(address__read ,address__write)  copy a binding from one address to another
+        make(address)                        make an empty symbol table at address
+        clecate(address)                      clecate the binding, or the table and all below it
+        symbol([address])                    the symbols bound in a table, the root when not given
+        child([address])                     the names of a table's child tables
+        print_tree([address] [,depth])       print the tree below a table, in 80 columns
+        find(name)                           the address of each binding or table named name
+      </RT·code>
+
+      <p>
+        Where a function is given the address of a table, the table itself, such as <RT·code>Archive.Storage</RT·code>, serves as well.
+      </p>
+
+      <h2>Shell.Scope</h2>
+
+      <RT·code>
+        insert(position ,address)            put a table in scope; position counts from 0, and
+                                             -1 puts it last
+        clecate(address)                      take it out of scope
+        list()                               the scope list, as addresses
+        print()                              print the scope list, local first
+      </RT·code>
+
+      <h2>Shell.Database</h2>
+
+      <RT·code>
+        list()                               the tables of the session database
+        print(table [,count=n])              print a table, named 'Jizo__variable' or ['Jizo' ,'variable'];
+                                             its first n rows, 50 when not given, all with None
+      </RT·code>
+
+      <h1>The Unix module</h1>
+
+      <p>
+        <RT·code>['Unix']</RT·code>, the commands a person types at a Unix prompt, as functions given arguments as a call is. Three are made; the module holds the place for the rest.
+      </p>
+
+      <RT·code>
+        ls([path] [,all=False])              list a directory: a directory's name with / after it,
+                                             a symbolic link's with @; dot names too with all
+        cp(retired ,target)                   copy a file, with its mode and times, to target, or into
+                                             target when it is a directory
+        rm(path)                             remove a file, or a symbolic link, not following it
+      </RT·code>
+
+      <p>
+        As the Unix commands do, <RT·code>cp</RT·code> replaces a file at the target, and neither <RT·code>cp</RT·code> nor <RT·code>rm</RT·code> takes a directory: there is no <RT·code>-r</RT·code> here. They are given system paths, as written, a test's included. On a retired storage, clecate with the Archive module's functions, not <RT·code>rm</RT·code>: they record each clecate, so it can be undone.
+      </p>
+
+      <h1>The Archive module</h1>
+
+      <p>
+        <RT·code>['Archive']</RT·code>, the archive tools: finding what of a retired storage the corpus already holds, and reducing the retired archive by it. Its work is kept in the session database, in variables given by name. An operation is given variables by name, and paths, appends to its output variables, and returns nothing; its members are seen once it completes, and a variable being appended to is refused as an input until then.
+      </p>
+
+      <RT·code>
+        init(connection)                     called by Jizo when the session opens: check the module's
+                                             tables, and sight the corpus
+        Procedure                            reducing a retired archive: retired__reduce, and its two steps
+        Reduce                               the reductions, each of one kind, retired__reduce is made of
+        List                                 the functions that make lists: finding, sorting, classifying
+        Clecate                              the functions that clecate on a retired archive
+        Record                               the records of what was clecated: found by path, undone
+        Variable                             declaring, printing, carrying on and clecating variables
+        Printer                              the printers a variable is declared with
+        Report                               the state of things, how they came to be, the reduction
+        Storage                              mounting test storages; the corpus; the homes
+        Table                                printing the module's tables of the session database
+      </RT·code>
+
+      <h2>Archive.Procedure</h2>
+
+      <RT·code>
+        retired__reduce(corpus ,retired [,suffix=''] [,drop__distribution=()] [,scratchpad]
+                       [,preview=False])
+                                             reduce the retired archive by what the corpus holds
+        look(corpus ,retired [,suffix=''] [,scratchpad])
+                                             the first step alone
+        clecate(corpus ,retired [,suffix=''] [,drop__distribution=()] [,scratchpad])
+                                             the second step alone
+        text(step ,corpus ,retired [,suffix=''] [,scratchpad])
+                                             print the lines of 'look' or 'clecate'
+      </RT·code>
+
+      <p>
+        <RT·code>retired__reduce</RT·code> runs the procedure in its two steps, each a list of lines run as if typed at the prompt, each printed before it runs. A step stops at the first line that raises an error or is interrupted, and each line is recorded in <RT·code>Jizo__procedure__line</RT·code> as it finishes, so calling the step again carries it on from that line. <RT·code>look</RT·code> and <RT·code>clecate</RT·code> do the same alone. <RT·code>text</RT·code> prints the lines, to read, or to run one by one.
+      </p>
+
+      <ol>
+        <li><RT·term>look</RT·term>, with the retired archive mounted read-only: find the groups on both storages, git projects, bare repositories, hg repositories and makefile groups; sort the retired archive's git projects against the corpus's, and print the furthered, related and unrepresented, and the hg and makefile groups; run the look of each reduction, <RT·code>clecate_represented_project</RT·code> among them; list the files of each storage, leaving out the module's data, Account-Tree's files, and on the retired archive every group; add the corpus's caches to its trash; make the length classes, the empty files among them, then the digest classes, and take the corpus's trash and caches out of them; find the retired files that are older versions of corpus files; look into the retired archive's archives, find each one's expansion on the retired archive, and make the classes of their members; list the distributions and the temporary files; and preview every clecate.</li>
+        <li><RT·term>clecate</RT·term>, with the retired archive mounted read-write: clecate an archive, or keep in it only what was changed, when its expansion holds it, and an expansion in part, its archive holding it; clecate the subsumed git projects that have a representative, through <RT·code>Archive.Reduce.clecate_represented_project</RT·code>; clecate the retired files the corpus holds, and print those whose content it holds only in its trash; clecate the older versions; clecate or thin the archives by their members; clecate the distributions confirmed and the temporary files, for good; then remove the directories all that left empty.</li>
+      </ol>
+
+      <p>
+        A first call with <RT·code>preview=True</RT·code> runs look. A later call without it, the retired archive read-write, uses look's lists, runs clecate, and prints the reduction report. Without a preview first, a call on a read-write retired refuses; on a read-only retired it looks, then refuses to clecate. It refuses a retired archive reduced already under the suffix, and a step left running, saying how to carry it on.
+      </p>
+
+      <h2>Archive.Reduce</h2>
+
+      <RT·code>
+        clecate_represented_project(corpus ,retired [,suffix=''] [,preview=False])
+                                             clecate the retired archive's git projects the corpus holds
+                                             all of, each held by a project still there and outside
+                                             the trash and the caches; list the rest
+      </RT·code>
+
+      <p>
+        A drive is reduced by hand first, and what is learned becomes a reduction here: a function for one kind of reduction, which <RT·code>retired__reduce</RT·code> then calls as a line of its own. A reduction is run as <RT·code>retired__reduce</RT·code> is, first with <RT·code>preview=True</RT·code>, the retired archive mounted read-only, then without, the retired archive mounted read-write. It has steps of its own, recorded line by line as <RT·code>&lt;name&gt;:look</RT·code> and <RT·code>&lt;name&gt;:clecate</RT·code>, so an interrupted call is carried on by calling it again as before, and a finished one says so and does nothing more.
+      </p>
+
+      <p>
+        A reduction reads variables that <RT·code>retired__reduce</RT·code>'s look makes, and can run as soon as they are made, before the look is done; it is refused before then, naming them. <RT·code>clecate_represented_project</RT·code> reads the subsumed projects and the corpus's trash and caches, so it can run once the look is past its line 33. The look and clecate steps of <RT·code>retired__reduce</RT·code> call it in their turn, and find it done if it was run alone first.
+      </p>
+
+      <ol>
+        <li>Its look sorts the subsumed projects with <RT·code>make__list__git_represented</RT·code>: a project held by a corpus project that is still there, and outside the trash and the caches, goes to <RT·code>list_git-project_represented</RT·code>; one held only there, to <RT·code>list_git-project_unrepresented</RT·code>, beside the projects that share no history with the corpus's, and prints it. Then it previews the clecate of the represented.</li>
+        <li>Its clecate clecates them, recording each in <RT·code>list_git-project_clecated</RT·code>, from which <RT·code>restore</RT·code> puts it back.</li>
+      </ol>
+
+      <p>
+        Comparing the retired archive with itself is not needed for these: a project the corpus holds all of is found subsumed however many copies of it the retired archive has, each copy on its own. It is needed for the furthered, related and unrepresented projects, where the copies on the retired archive repeat one another.
+      </p>
+
+      <h2>Archive.Record</h2>
+
+      <RT·code>
+        find(text [,all=False])              print each clecate record whose path holds text: its
+                                             name, kind, time, bytes, path and variable
+        undo(record [,scratchpad] [,preview=False])
+                                             undo the clecate a record names, '&lt;operation&gt;:&lt;node&gt;',
+                                             or of each of a list of records, into list_undone
+        restore(clecated ,restored [,under] [,scratchpad] [,preview])
+                                             undo the clecates recorded in clecated, or those at or
+                                             under the path under; an archive is written again in the
+                                             scratchpad
+      </RT·code>
+
+      <h2>Archive.List</h2>
+
+      <p>
+        The functions that make lists: finding, sorting and classifying what the corpus and a retired archive hold. Each appends to the variables it is given, the last arguments, and changes nothing on a storage. A variable is declared, with <RT·code>Archive.Variable.declare</RT·code>, before a function is given it.
+      </p>
+
+      <p>
+        Listing, each appending to the variable <RT·code>name</RT·code>; <RT·code>exclude</RT·code> is a variable's name, or a list of them, whose nodes, and those under them, are left out:
+      </p>
+
+      <RT·code>
+        ls(tree ,name [,exclude])            each regular file under tree, with its length,
+                                             modification time and mode
+        ls_Jizo_special(root ,name)          the module's own data on the storage at root
+        ls_AccountTree_special(root ,name)   what Account-Tree keeps outside the homes
+        ls_Trash_special(root ,name)         the trash directories, at the root and in each home:
+                                             on the corpus a file in one is no representative
+        ls_group(tree ,name [,exclude])      the groups under tree, keyed by type: git, git-bare, hg,
+                                             makefile
+        ls_git_project(tree ,name [,exclude])
+                                             the git projects under tree
+        ls_archive(files ,archives ,members [,exclude])
+                                             look into each zip and tar file of the file metadata list
+                                             files: to archives, each archive, then its file members;
+                                             to members, each member, with its digest
+        ls_temporary(tree ,name [,exclude])  .cache, __pycache__ and .thumbnails directories, Emacs's
+                                             .#&lt;name&gt; locks, and &lt;name&gt;.o beside its source
+        ls_distribution(tree ,name [,exclude])
+                                             releases, release archives and clones of public
+                                             repositories, keyed by kind
+      </RT·code>
+
+      <p>
+        Lists and classes:
+      </p>
+
+      <RT·code>
+        make__list__same_length(field ,corpus ,retired ,name)
+                                             the retired nodes of a length some corpus node has
+        make__list__group(groups ,type ,name)
+                                             the groups of a type, or a list of types
+        make__list__git_relation(corpus ,retired ,subsumed ,furthered ,related ,unrepresented)
+                                             sort the retired archive's git projects against the corpus's
+        make__list__drop(list ,drop ,name)   list, but the members at or under a path of drop
+        make__class__length(corpus ,retired ,name [,empty=False])
+                                             a class for each length both lists have; with empty, the
+                                             empty files make a class too
+        make__class__sha256(classes ,name)   the length classes, by content
+        make__class__exclude(classes ,exclude ,name)
+                                             the classes, the nodes of exclude taken out
+        make__class__prefix(corpus ,retired ,name [,exclude] [,exclude_corpus])
+                                             retired files whose content starts a longer corpus
+                                             file of their name: older versions
+        make__class__archive_expansion(archives ,files ,archive ,expansion ,unclear)
+                                             an archive and its expansion on the retired archive: which is
+                                             redundant
+      </RT·code>
+
+      <h2>Archive.Clecate</h2>
+
+      <p>
+        The functions that clecate on a retired archive: clean up, where there is anything to clean up, and deallocate, freeing its space. Each is given a list an <RT·code>Archive.List</RT·code> function made. Each clecate is recorded before it is made, so <RT·code>Archive.Record</RT·code> can undo it. Nothing is ever clecated on the corpus.
+      </p>
+
+      <p>
+        Clecating, each recording what it clecates in the variable <RT·code>clecated</RT·code>, and with <RT·code>preview=True</RT·code> saying what it would clecate and changing nothing:
+      </p>
+
+      <RT·code>
+        git_project__clecate(projects ,clecated [,preview])
+                                             the projects of a list, such as the represented
+        file__clecate(classes ,clecated [,preview])
+                                             the retired files of digest or prefix classes, each with
+                                             a representative
+        archive__thin(archives ,classes ,clecated [,scratchpad] [,preview])
+                                             clecate an archive whose file members are all in classes;
+                                             write one again, in the scratchpad, without those that are
+        temporary__clecate(temporary ,clecated [,preview])
+                                             the temporary nodes, for good
+        distribution__clecate(distributions ,clecated [,preview])
+                                             the distributions confirmed, for good
+        directory__clecate_empty(clecated ,name [,preview])
+                                             the directories the clecates left empty
+      </RT·code>
+
+      <h2>Archive.Variable</h2>
+
+      <RT·code>
+        declare(name ,printer ,documentation)
+                                             declare the variable name, printed by printer, a
+                                             printer's name or a list of them
+        print([name] [,count=20] [,printer])
+                                             with no name, a line for each variable; given one, the
+                                             variable in depth: what made it, its first count members
+        list()                               the names of the declared variables
+        running()                            the names of the variables an interrupted operation was
+                                             appending to
+        resume(name)                         carry that operation on
+        clecate(name)                        clecate a variable; refused for a record of clecates not
+                                             restored, which undoing them needs
+      </RT·code>
+
+      <p>
+        Call these through the table, as <RT·code>Archive.Variable.print()</RT·code>: print and list would hide Python's own were the table put in scope.
+      </p>
+
+      <h2>Archive.Printer</h2>
+
+      <RT·code>
+        ls_l(name [,count])                  each node's length, modification time and path
+        path(name [,count])                  each node's path, with a / after a directory
+        equivalence_class(name [,count])     each class's key, its length or digest, then the
+                                             corpus's nodes and the retired archive's
+      </RT·code>
+
+      <h2>Archive.Report</h2>
+
+      <RT·code>
+        state()                              the session, the storages, the variables, the operations,
+                                             those left running, the problems, the clecates, and what
+                                             is left in the scratchpad, with its room
+        history([name] [,count] [,declared=False])
+                                             the session's events in order; given a variable's name,
+                                             how it came to be, back to the listing it began from
+        reduction([retired])                  for each retired, the bytes freed, by each record, and its
+                                             file system's use before and now
+      </RT·code>
+
+      <h2>Archive.Storage</h2>
+
+      <RT·code>
+        mount(storage [,read_only=False] [,preview=False])
+                                             in a test session, mount the faux device storage
+        unmount(storage [,preview=False])    in a test session, unmount a faux device; not the
+                                             corpus, which holds the session: it is unmounted
+                                             after leaving Jizo
+        mounted()                            print the storages mounted in /mnt/Jizo
+        corpus()                        the root of the corpus, such as '/mnt/Jizo/Eagle'
+        account_data(storage)                the path of the homes on an Account-Tree storage
+      </RT·code>
+
+      <p>
+        A real storage is mounted under root, outside Jizo, so in a real session <RT·code>mount</RT·code> and <RT·code>unmount</RT·code> here refuse, and say how root mounts it. A storage is mounted nosuid, nodev and noexec: an archive is read and pruned, never run. The file system type is read from the superblock; btrfs, ext2/3/4 and XFS are recognised, and any other is refused. With <RT·code>preview=True</RT·code> the request is checked and nothing is mounted.
+      </p>
+
+      <h2>Archive.Table</h2>
+
+      <RT·code>
+        print(table [,count=n])              print the module's table, named with or without its prefix:
+                                             'problem' or 'Jizo__problem'
+        list()                               the names of the module's tables
+      </RT·code>
+
+      <p>
+        In a printed table a path shows as text, its bytes that are not UTF-8 as <RT·code>\xNN</RT·code>, and a digest in hex.
+      </p>
+
+      <h1>Installing</h1>
+
+      <p>
+        Root runs <RT·code>mount</RT·code> and <RT·code>unmount</RT·code>, and root does not run code another account can change. If root ran a command in the checkout's <RT·code>consumer</RT·code>, the account owning the checkout could change it and wait for root to run it, and so have root's rights. So <RT·code>install</RT·code>, run under root, copies the checkout's <RT·code>consumer/privileged</RT·code> and <RT·code>consumer/unprivileged</RT·code> into <RT·code>/usr/local/lib/Jizo</RT·code>, owned by root and writable by no other account. An account using Jizo then runs code that stays as it was installed, however the checkout changes, which matters to a run that takes days.
+      </p>
+
+      <p>
+        The trust is given at each install, by root, so <RT·code>diff</RT·code> shows each line that would change before <RT·code>run</RT·code> takes it. The first time, root runs the checkout's own <RT·code>install</RT·code>, having read it: it is one file, and imports nothing outside Python's library. From the root of the checkout, in a root shell:
+      </p>
+
+      <RT·code>
+        consumer/privileged/install diff | less
+        consumer/privileged/install run
+      </RT·code>
+
+      <p>
+        After that, root runs the installed <RT·code>install</RT·code>, naming the checkout's <RT·code>consumer</RT·code> directory, so root runs only what it installed:
+      </p>
+
+      <RT·code>
+        /usr/local/lib/Jizo/privileged/install diff from &lt;checkout&gt;/consumer
+        /usr/local/lib/Jizo/privileged/install run from &lt;checkout&gt;/consumer
+      </RT·code>
+
+      <p>
+        Root mounts with <RT·code>/usr/local/lib/Jizo/privileged/mount</RT·code>, given by its full path: it is not put on root's <RT·code>PATH</RT·code>, where it would stand in for the system's <RT·code>mount</RT·code>. A real mount refuses to run from anywhere else, and refuses an installed copy another account can change.
+      </p>
+
+      <ul>
+        <li>The promoted commands begin <RT·code>#!/usr/bin/env -S python3 -B</RT·code>, which finds <RT·code>python3</RT·code> on <RT·code>PATH</RT·code>, and a root shell reached with <RT·code>su</RT·code> keeps the account's <RT·code>PATH</RT·code> and <RT·code>PYTHONPATH</RT·code>. A <RT·code>python3</RT·code> or a module in a directory the account can write would then run with root's rights. So <RT·code>install</RT·code> gives each command of <RT·code>privileged</RT·code> the first line <RT·code>#!/usr/bin/python3 -IB</RT·code>: an absolute interpreter, in isolated mode, which ignores <RT·code>PYTHONPATH</RT·code>, the account's site directory, and the working directory. The two options are written as one word because the kernel hands everything after the interpreter's path to it as a single argument. The commands of <RT·code>unprivileged</RT·code> keep their first line, and run under the <RT·code>python3</RT·code> of the account running them.</li>
+        <li>The privileged modules import nothing of the unprivileged ones; the unprivileged ones import the modules they share with the privileged commands, <RT·code>Place.py</RT·code>, <RT·code>Mount.py</RT·code> and the rest, from the <RT·code>privileged</RT·code> directory beside their own. So what root runs is the smaller of the two, and is all in one directory.</li>
+        <li>It reads the checkout through directory descriptors, opening each file without following a symbolic link, and refuses a symbolic link anywhere in it, so the checkout's owner cannot point root at another file while it reads.</li>
+        <li>It refuses a <RT·code>/usr/local/lib</RT·code> another account owns or can write, checks that bindfs is installed, in <RT·code>/usr/bin</RT·code> or <RT·code>/usr/local/bin</RT·code>, refuses an installed file another account can change, and refuses anything in <RT·code>/usr/local/lib/Jizo</RT·code> but the two directories and what earlier layouts put there, which it removes: <RT·code>mount</RT·code>, <RT·code>unmount</RT·code> and their modules in <RT·code>/usr/local/lib/Jizo</RT·code> itself, and the directories <RT·code>Privileged</RT·code> and <RT·code>Unprivileged</RT·code>.</li>
+        <li>It writes only what differs from what is installed, saying for each file whether it is added, updated or removed, a file the checkout no longer has being removed, and that nothing changed when nothing did. <RT·code>preview</RT·code> lists the changes; <RT·code>remove</RT·code> takes the installation away.</li>
+        <li>It first says what it compared: for each directory, the number of files in the checkout's <RT·code>consumer</RT·code> and in the installation, and the session database standard each holds in <RT·code>Database.py</RT·code>, as Jizo refuses a session of another standard. <RT·code>consumer</RT·code> is filled by <RT·code>build</RT·code> and <RT·code>promote</RT·code> from <RT·code>developer/authored</RT·code>, so when the two differ it warns, naming the files: a change not built is not installed, and <RT·code>install</RT·code> would otherwise say nothing would change.</li>
+      </ul>
+
+      <p>
+        Nothing is installed for a test: a test mounts under the tester's own account, from <RT·code>consumer/privileged</RT·code>.
+      </p>
+
+      <h1>Test mode</h1>
+
+      <p>
+        A test refers to no real device and to nothing outside the tester's data, <RT·code>$REPO_HOME/tester/data</RT·code>. The commands and libraries under test are those promoted to <RT·code>consumer</RT·code>; the data is staged in <RT·code>tester/data</RT·code>. In a test, an absolute path is taken from <RT·code>tester/data</RT·code> as its root: <RT·code>/mnt/Jizo/faux_retired</RT·code> is <RT·code>$REPO_HOME/tester/data/mnt/Jizo/faux_retired</RT·code>, and a path is shown the same way. The Archive module's commands given <RT·code>test</RT·code>, and its functions in a test session, refuse any path outside <RT·code>tester/data</RT·code>.
+      </p>
+
+      <ul>
+        <li>A test storage's device is a <RT·term>faux device</RT·term>, a directory in <RT·code>tester/data/dev/mapper</RT·code> made to look like a storage. <RT·code>faux_device make</RT·code> makes two: <RT·code>faux_corpus</RT·code>, an Account-Tree storage holding homes and git projects, and <RT·code>faux_retired</RT·code>, an old archive holding copies of some of their files, files of the same length with other content, empty files, a name that is not UTF-8, a link, a pipe, a stale copy of the module's data, git projects in each relation to the corpus's, a makefile group and an hg repository. <RT·code>faux_device make large</RT·code> adds a 2 GiB pair, slow enough to read that a run can be interrupted by hand.</li>
+        <li>A test storage is mounted for real, with the options a real storage's view gets: <RT·code>mount test faux_retired read-only</RT·code> has bindfs show <RT·code>tester/data/dev/mapper/faux_retired</RT·code> at <RT·code>tester/data/mnt/Jizo/faux_retired</RT·code>, so read-only, nosuid, nodev and noexec are enforced as they are for a real storage. It stays mounted until <RT·code>unmount test faux_retired</RT·code>.</li>
+        <li>A test mount is made under the tester's own account, not under root, and refuses root. FUSE lets an account mount a directory it owns on a mount point it owns, and only that account sees the mount. The tester owns the faux devices already, so its view need not give the files to it. Under root, a view of a tree the tester can change could be turned to reach files the tester cannot (see Design: mounting for an account).</li>
+        <li>A test storage is on the tester's file system, so it has no file system uuid of its own, and its use is the tester's file system's.</li>
+      </ul>
+
+      <RT·code>
+        data_make                            faux_device make, both mounted, the retired archive read-only,
+                                             and session_Archive test make /mnt/Jizo/faux_corpus
+        Jizo_start                           Jizo on the test session, with FI Archive
+        data_clecate run                     unmount everything under tester/data, then clecate it
+      </RT·code>
+
+      <p>
+        Then, at the prompt, the procedure on the faux devices:
+      </p>
+
+      <RT·code>
+        Archive.Procedure.retired__reduce("faux_corpus" ,"faux_retired" ,preview=True)
+      </RT·code>
+
+      <p>
+        Each test, run as <RT·code>test_&lt;name&gt; run</RT·code>, makes fresh faux devices, adds files of its own where it needs them, runs the shell on them, checks the storages and the session database themselves, not only what the shell prints, and clecates the test data at the end, whatever happened. Each check prints <RT·code>PASS</RT·code> or <RT·code>FAIL</RT·code>, and the exit status is 0 when every check passes. <RT·code>test_all run</RT·code> runs every test, then a summary.
+      </p>
+
+      <RT·code>
+        test_group             ls_group and make__list__group
+        test_class             the length and digest classes, and make__class__exclude
+        test_git_clecate        sorting the git projects, and git_project__clecate
+        test_submodule_clecate  submodules clecated with their repositories, and restored
+        test_file_clecate       file__clecate and directory__clecate_empty
+        test_procedure         the procedure: look, then clecate
+        test_restore           undoing the procedure's clecates
+        test_trash             the corpus's trash, which is no representative
+        test_prefix            older versions: retired files that start a corpus file
+        test_temporary         temporary files, clecated for good
+        test_archive           archives: looked into, thinned, and restored
+        test_expansion         an archive and its expansion on the retired archive
+        test_distribution      releases and public clones, confirmed, then clecated for good
+        test_report            Archive.Report: state, history and reduction
+        test_out               output: a work function prints only when its caller says; the
+                               tree in 80 columns; the Unix functions
+        test_retired_reduce     retired__reduce: the whole reduction of a retired archive, and the
+                               scratchpad; standalone, as the run on a real drive is
+        test_reduce_project    Archive.Reduce.clecate_represented_project, alone and as a line of
+                               retired__reduce; a holder in a cache is no representative
+        test_retired_reduce_resume
+                               retired__reduce interrupted in its look step by SIGINT, on
+                               the large faux devices, then carried on and finished; a
+                               line done but not recorded finished is not run again
+      </RT·code>
+
+      <p>
+        <RT·code>data_clecate</RT·code> clecates <RT·code>tester/data</RT·code> whole, so the directory is kept out of git by the project's top-level <RT·code>.gitignore</RT·code>, with the line <RT·code>/tester/data/</RT·code>, not by a file inside it. The tester role's setup puts the tester's tools first on <RT·code>PATH</RT·code>, then the commands in <RT·code>consumer/unprivileged</RT·code> and <RT·code>consumer/privileged</RT·code>, and leaves <RT·code>FI_PATH</RT·code> unset, so Jizo finds its modules beside itself. A shell keeps the <RT·code>PATH</RT·code> its setup gave it, so once the commands move, or when the role was entered before they were promoted, a name such as <RT·code>mount</RT·code> finds the system's command. So each test, <RT·code>test_all</RT·code> and <RT·code>data_make</RT·code> first check that <RT·code>mount</RT·code>, <RT·code>unmount</RT·code>, <RT·code>Jizo</RT·code> and <RT·code>session_Archive</RT·code> are found in the checkout's <RT·code>consumer</RT·code>, and otherwise say to leave the shell and enter the role again.
+      </p>
+
+      <h1>Design: the session database</h1>
+
+      <p>
+        A session holds one database file. SQLite has no namespace inside one file, so each program's tables are named with the program as their first component, demoted to <RT·code>__</RT·code>: the shell's are <RT·code>Shell__&lt;table&gt;</RT·code>, the Archive module's <RT·code>Jizo__&lt;table&gt;</RT·code>, named for the program that made them before the shell took the name. Indexes share the tables' namespace in SQLite, and take the same prefix.
+      </p>
+
+      <p>
+        <RT·code>Shell__standard</RT·code> marks the database as a session, and gives its standard; the shell refuses a database without it. A module's init makes or checks the module's own tables. The Archive module's tables need to know the corpus, so they are made by its <RT·code>session_Archive</RT·code> command, which records the corpus in <RT·code>Jizo__session</RT·code>; its init refuses a session without them, and a session of another standard, saying the <RT·code>session_Archive reset</RT·code> line that makes them again.
+      </p>
+
+      <p>
+        While a shell has a session open it holds an exclusive <RT·code>flock</RT·code> on the session directory, so a second shell on the same session is refused, and two shells never resume one operation at once. <RT·code>session reset</RT·code> drops every table and makes the shell's again, so a session is reused rather than many being made; <RT·code>session_Archive reset</RT·code> also makes the Archive module's tables again.
+      </p>
+
+      <h1>Design: where the Archive session is kept</h1>
+
+      <p>
+        An Archive session is <RT·code>&lt;storage root&gt;/home/Jizo_archive-tool_data</RT·code> on the corpus, with <RT·code>about_this-directory.txt</RT·code> beside the database saying what the directory is. On an Account-Tree storage <RT·code>home</RT·code> is the btrfs subvolume holding the account homes, which the database describes; a rollback of the subvolume then rolls the database back with them. The directory's long name keeps it from aliasing an account's home.
+      </p>
+
+      <p>
+        The module's init checks that the session is at the data directory of the corpus it records, so a session copied elsewhere is not mistaken for the corpus's. <RT·code>ls_Jizo_special</RT·code> lists that directory on any storage, to be left out of a listing: on the corpus the database changes while it is listed, and a copy of it on an old archive is not archive data.
+      </p>
+
+      <h1>Design: the Archive module's tables</h1>
+
+      <RT·code>
+        Jizo__standard                    the standard of the module's tables, 10
+        Jizo__session                     the corpus storage, by name, and whether the session is a test
+        Jizo__storage                     name, file system uuid, first and last sighting
+        Jizo__node                        storage, path (BLOB)
+        Jizo__file_metadata               node, length, modification time, mode, when listed
+        Jizo__sha256                      node, digest, and the length and modification time when read
+        Jizo__sha256_prefix               node, length, the digest of the file's start that long
+        Jizo__variable                    name, documentation, when declared
+        Jizo__variable__printer           the printers a variable is declared with, in order
+        Jizo__operation                   function, state, started, finished
+        Jizo__operation__argument         the arguments an operation was given, in order
+        Jizo__operation__output           the variables an operation appends to, in order
+        Jizo__operation__progress         what a running operation has finished, such as directories
+        Jizo__element                     variable, member, position, part, node, and the operation
+                                          that appended it
+        Jizo__member                      a member's key
+        Jizo__problem                     what an operation could not do, and where
+        Jizo__clecate                    what a clecate took: node, kind, mode, modification time,
+                                          length, digest
+        Jizo__clecate__git_file          a clecated git project's repository files but the objects
+        Jizo__clecate__holder            the time each directory holding a clecated node had before
+        Jizo__clecate__archive           an archive clecated or thinned: format, the length kept
+        Jizo__clecate__archive_member    each member of it: name, type, metadata, digest, kept or
+                                          not, and a representative
+        Jizo__clecate__restored          each clecate undone, and by which operation
+      </RT·code>
+
+      <p>
+        Paths are BLOBs holding the bytes the file system has: an old archive can hold names that are not UTF-8, and Python cannot pass such a name to SQLite as text. A path is relative to its storage's root, so a record stays correct wherever the storage is next mounted. The parameters of an operation are rows of a table of their own, never JSON in a column.
+      </p>
+
+      <h1>Design: storage identity</h1>
+
+      <p>
+        The uuid of a storage's file system is recorded when the session first sees it, and checked at every later sighting. A different drive mounted under a known name is refused, since the records describe the other drive. The uuid is found without running a program: the view's retired is its backing mount, the backing mount's retired is the device, from <RT·code>/proc/self/mountinfo</RT·code>, and the device is matched by device number against the links in <RT·code>/dev/disk/by-uuid</RT·code>.
+      </p>
+
+      <h1>Design: variables and operations</h1>
+
+      <p>
+        Each operation is recorded when it starts, with its function, its arguments and its output variables, so it is carried on after an interruption by the name of a variable alone. Each member it appends is tagged with it, and a variable's value is what its complete operations appended: an interrupted operation's members are not seen until it completes. An input variable an operation is appending to is refused, so nothing is computed from a part of a list. Operations can have more than one output, as <RT·code>make__list__git_relation</RT·code> sorts into four.
+      </p>
+
+      <p>
+        A variable is declared with its printers, so it is shown the way its content is read: a file metadata list as <RT·code>ls -l</RT·code> shows files, classes as classes. A printer is a function of <RT·code>Archive.Printer</RT·code>, added with an entry in its map and a function in the tree.
+      </p>
+
+      <h1>Design: finding what the corpus holds</h1>
+
+      <ul>
+        <li>Files are compared by length first, then, within a length both storages have, by SHA-256: no other corpus file can hold the content of a retired file. A digest is recorded with the length and modification time the file had while read, and used again while it still has both.</li>
+        <li>Every empty file has the same content, and what an empty file means is in its name or its place, so empty files make a class of their own only when <RT·code>make__class__length</RT·code> is given <RT·code>empty=True</RT·code>, as the procedure gives it.</li>
+        <li>A file in the corpus's trash is no representative: emptying the trash would clecate it. Nor is one in a cache, a <RT·code>.cache</RT·code>, <RT·code>__pycache__</RT·code> or <RT·code>.thumbnails</RT·code> directory, as <RT·code>ls_temporary</RT·code> finds them: the program that keeps a cache clecates from it when it likes. Jizo never clecates on the corpus, but a clecate from the retired archive relies on its representative staying, so a representative is only as lasting as the directory it is in. The retired files whose content the corpus has only in its trash or caches are printed for the administrator. A trash directory deeper in, such as one in a copy of an old drive, is archive data.</li>
+        <li>The same holds for git projects: a subsumed project is clecated only when a corpus project holding it is still there, and outside the trash and the caches.</li>
+        <li>A mailbox or a log grows by having more appended, so a retired file whose content is the start of a longer corpus file of the same name is an older version of it, and is clecated with that file as its representative.</li>
+      </ul>
+
+      <h1>Design: groups and git projects</h1>
+
+      <p>
+        A <RT·term>group</RT·term> is a set of files that mean something together: a git project, a bare repository, an hg repository, or a makefile group. Groups are found first, on both storages, and their files are left out of the file comparison, so a group is never taken apart. A git project inside a makefile group is listed as a project too.
+      </p>
+
+      <p>
+        A retired archive git project is sorted against the corpus's by its commits, read with git under a fixed environment that reads no configuration and writes nothing:
+      </p>
+
+      <ul>
+        <li><RT·term>subsumed</RT·term>: every branch, tag and stash of it, and every commit its reflogs name, is a commit a corpus project holds, and its working tree has nothing changed, untracked or ignored. It is clecated when one of those holders is a representative: still there, and outside the trash and the caches.</li>
+        <li><RT·term>furthered</RT·term>: it holds every tip of a corpus project, and more: further work was done on it. <RT·term>related</RT·term>: it shares a root commit with one and has diverged. <RT·term>unrepresented</RT·term>: nothing lasting on the corpus vouches for it: it shares no history with the corpus's projects, or it is subsumed by projects held only in the trash or a cache, or gone. These are printed for the administrator; the unrepresented are the projects to copy to the corpus.</li>
+        <li>A project nested in another is sorted on its own; an outer project holding a nested project that is not subsumed is related, as clecating it would clecate what it holds.</li>
+        <li>A <RT·term>submodule</RT·term> is a project nested in another and named in it: the outer project's commits hold a reference to the commit the submodule is at, a gitlink, not its files. Its <RT·code>.git</RT·code> is a file, <RT·code>gitdir: ../.git/modules/&lt;name&gt;</RT·code>, naming its repository, which git keeps in the outer project's <RT·code>.git/modules</RT·code>. A subsumed submodule is clecated with that repository, and its directory is left empty, as <RT·code>git submodule deinit</RT·code> leaves it, so the outer project keeps its reference and its status stays clean; the outer project can then be clecated too, or kept. Its record holds the <RT·code>.git</RT·code> file as a row, and the repository's files as rows under <RT·code>.git/</RT·code>, so a restore makes the repository again where the file names it. A <RT·code>.git</RT·code> file naming a repository outside the storage, or a linked worktree's, whose objects are another repository's, is left.</li>
+        <li>A <RT·term>clone</RT·term> of a public repository with nothing of its own is a distribution, clecated for good once the administrator confirms it, as its publisher keeps it. A clone of a project the administrator publishes is not: the retired copy can be the authoritative source. So a clone is passed over whose origin's owner, as <RT·code>Thomas-Walker-Lynch</RT·code> in <RT·code>https://github.com/Thomas-Walker-Lynch/Mosaic.git</RT·code>, is in <RT·code>LIST__OWNER_AUTHORITATIVE</RT·code>, or one of whose commits is authored by an address in <RT·code>LIST__AUTHOR_AUTHORITATIVE</RT·code>, both in <RT·code>Operation·Distribution.py</RT·code>. The owners are <RT·code>Thomas-Walker-Lynch</RT·code> and <RT·code>ReasoningTechnology</RT·code>; the author list is empty until the addresses are given.</li>
+      </ul>
+
+      <h1>Design: archives</h1>
+
+      <p>
+        A zip or tar file, plain or compressed with gzip, bzip2 or xz, is looked into as a directory of more files, by its suffix; a document that is a zip inside, such as <RT·code>.docx</RT·code> or <RT·code>.epub</RT·code>, is not. Its members are read as the archive streams and hashed, never unpacked to disk, and each file member is a node, compared as files are.
+      </p>
+
+      <ul>
+        <li>An archive whose every file member the corpus holds is clecated. One with some is written again without them, in the scratchpad, then copied beside the original and put in its place, with the original's modification time. A member is left out only when its content, read again, has the digest its class has.</li>
+        <li>The scratchpad is a directory given by path, by default <RT·code>/var/tmp/Jizo_scratchpad</RT·code>. It is on the computer's own disk because writing there costs neither the retired archive, which is often nearly full, nor the corpus, whose room is for the archive: on an Account-Tree system the computer's disk holds the system alone. It is in <RT·code>/var/tmp</RT·code> rather than <RT·code>/tmp</RT·code>, which on Arch is memory, too small for a large archive. Before an archive is written, the scratchpad must have the room for it and its largest member, spooled as it is read; the room is checked, not assumed. A scratchpad at or under the retired storage is refused.</li>
+        <li>An archive beside its expansion on the retired archive: when the expansion holds every member as it is, the archive is clecated; when files were changed since, the expansion's the newer, the archive is kept holding the originals of those alone, so nothing is lost; when the expansion holds part of the archive, as it is, and nothing more, the expansion is clecated; anything else is printed for the administrator.</li>
+        <li>An archive written again holds the same members, names, content and metadata, but not the same bytes, as the compression differs, so restoring one writes it again whole rather than giving back its bytes.</li>
+      </ul>
+
+      <h1>Design: clecating, and undoing</h1>
+
+      <p>
+        Every clecate is of something the corpus holds, and is recorded, and committed, before the node is clecated: for a file, its mode, modification time, length and digest, with its representatives; for a directory, its mode and time; for a git project, every file of its repository but the objects, with content; for an archive, its format and each member's name, type, metadata and digest. The time each directory holding a clecated node had before the first clecate in it is recorded too, as the clecate changes it. An interruption between the record and the clecate leaves a record of a node there still, or gone, and resuming clecates it, or finds it gone, and appends it.
+      </p>
+
+      <ul>
+        <li><RT·code>restore</RT·code> makes directories first, shallowest first, then git projects, then files, then archives, then sets the directories' times. A file is copied from a representative, or from any corpus file of its digest, should the representative have changed, and its digest is checked; a file of an expansion is taken back out of its archive. A git project is made from its record, its objects copied from the corpus projects, then its working tree checked out; a submodule's repository is made where its <RT·code>.git</RT·code> file names it, in the outer project's <RT·code>.git/modules</RT·code>, the outer project, shallower, being restored first. Nothing is restored over anything there now.</li>
+        <li>What a restore cannot give back: the modification times of a git project's working tree files, which git does not keep, and the permission bits for group and other, which the view hides and refuses to set.</li>
+        <li>Temporary files and distributions are clecated for good: nothing of them is kept, so their records say what was clecated, and a restore passes them over, saying where to fetch a clone again.</li>
+        <li>A node another operation clecated is passed over, not taken for a problem. A record of clecates not restored cannot be clecated.</li>
+      </ul>
+
+      <h1>Design: interruption and resumption</h1>
+
+      <p>
+        An operation is found again by the name of a variable it was appending to, and everything it was given is in the session database, so resuming it needs nothing from the prompt. Every write a long operation makes can be made again without harm, so work is committed in batches every few seconds, and an interruption loses at most what was done since the last commit, which a resumed operation does again.
+      </p>
+
+      <ul>
+        <li><RT·code>ls</RT·code> records a directory in <RT·code>Jizo__operation__progress</RT·code> once its whole subtree is done, and a resumed listing skips those; <RT·code>ls_archive</RT·code> records each archive read.</li>
+        <li>A digest is kept, and a resumed comparison reads only the files not read yet; a file changed since it was read is read again.</li>
+        <li>A clecate resumed skips what its record shows clecated, and records what it finds gone that it had recorded.</li>
+        <li>A procedure step records each line in <RT·code>Jizo__procedure__line</RT·code> as started, with the id of the last operation then, before it runs, and as finished once it has run and no operation is left running. A line whose operation is left running is carried on through that operation, not run again. An interrupt can land after a line's work is committed and before the line is recorded finished; a later call finds that line started, and recognises its work as done when it is a <RT·code>declare</RT·code> whose variable is declared, or when an operation of the line's function, started after the line was, is complete. It records the line finished and goes on, without running it again. An operation left running that was started before the line was is not the line's, such as one interrupted at the prompt, and the step leaves it be. A line calling a reduction is run again rather than carried on: the reduction keeps its own steps, and carries them on.</li>
+      </ul>
+
+      <h1>Design: mounting for an account</h1>
+
+      <p>
+        A real storage <RT·code>&lt;name&gt;</RT·code> is mounted in two layers, both made under root:
+      </p>
+
+      <RT·code>
+        /dev/mapper/&lt;name&gt;   mount(2)   /run/Jizo/&lt;name&gt;    the backing mount
+        /run/Jizo/&lt;name&gt;     bindfs     /mnt/Jizo/&lt;name&gt;    the account's view
+      </RT·code>
+
+      <ul>
+        <li>The <RT·term>backing mount</RT·term> shows the files as they are on the storage, owned by whichever uids own them there. <RT·code>/run/Jizo</RT·code> is root's alone, mode 700, so no other account reaches the files through it. It is nosuid, nodev and noexec, and read-only when the storage is.</li>
+        <li>The <RT·term>view</RT·term> is a FUSE file system that bindfs serves under root. It shows every file and directory as owned by the account and its group, with the owner's permission bits and none for group or other, and the kernel checks access against what it shows. So the account reads every file, and on a read-write storage changes any of them, and no other account enters the view. It is nosuid, nodev and noexec, and read-only when the storage is.</li>
+        <li>A file the account makes is made on the storage as the account's, with permissions for the owner alone. The view refuses chown, chgrp and chmod, so it never changes who owns a file on the storage.</li>
+        <li>A symbolic link on the storage is shown as a link, and the kernel follows it under the account's own rights, so a link out of the storage reaches nothing the account could not reach before.</li>
+        <li>The view is not put at <RT·code>/mnt/&lt;name&gt;</RT·code>, where the system's own mount of a storage often is: Eagle, holding the homes, is mounted there at boot. The backing mount is a second mount of the same file system, which leaves the first as it is.</li>
+        <li>Unmounting takes the view away first, then the backing mount. bindfs exits on its own once its view is gone, and holds the backing mount until it has, so unmount tries a busy backing mount again for up to ten seconds.</li>
+        <li>Root works only in directories root alone can change, <RT·code>/run/Jizo</RT·code> and <RT·code>/mnt/Jizo</RT·code>, and checks that each is so before using it. <RT·code>/run</RT·code> is emptied at boot, as the mounts are.</li>
+      </ul>
+
+      <p>
+        A test is not mounted under root because bindfs serving root's view of a tree another account can change could be turned. bindfs asks for each file by its path in the tree it shows. Between the kernel looking a directory up in the view and bindfs opening a file in it, the tester could rename the directory in <RT·code>tester/data/dev/mapper</RT·code> and put a symbolic link to <RT·code>/etc</RT·code> in its place, and bindfs, under root, would follow it and show <RT·code>/etc</RT·code> as the tester's. In a real run the backing mount is in <RT·code>/run/Jizo</RT·code>, which the account cannot enter, so the only way the account changes the tree is through the view itself, and the kernel keeps its record of the view in step with those changes. In a test the tester runs bindfs itself, under its own rights, so whatever bindfs follows, it follows with the tester's rights.
+      </p>
+
+      <h1>Design: output</h1>
+
+      <p>
+        The rule is the one a command follows: its CLI parses the arguments, calls the function that does the work, and reports the result. A work function prints nothing; it writes each line through the out its caller gives, <RT·code>silent</RT·code> by default. The functions in the tree, and the commands' CLIs, give <RT·code>out__print</RT·code>. The out is handed down, not the result printed afterwards, so a long operation's progress is printed as it runs. A caller can keep the lines instead, giving a list's <RT·code>append</RT·code>, as one report built on another would.
+      </p>
+
+      <h1>Design: module</h1>
+
+      <p>
+        The project builds two directories, each named for the privilege its files run with: <RT·code>privileged</RT·code>, the commands root runs and the modules they import, and <RT·code>unprivileged</RT·code>, the shell and its modules, Shell, Unix and Archive, with their commands. They are not namespaces: no name in the code goes through them, and both are on Python's path, sharing its one module namespace; the namespaces are Jizo's modules, Shell, Unix and Archive. So their names are lower case, as a directory named for a property of its files is, like <RT·code>tool</RT·code>. Harmony's build calls each authored directory a namespace; here one is authored in <RT·code>developer/authored/&lt;directory&gt;.copy</RT·code>, and promoted to <RT·code>consumer/&lt;directory&gt;</RT·code>. Each module's FI, the tree it adds to the shell, is in the <RT·code>FI</RT·code> directory, separate from the work modules, so the tree shows only the functions meant for the prompt.
+      </p>
+
+      <RT·code>
+        consumer/privileged
+          mount, unmount            the commands root runs; a test runs them under its own account
+          install                   under root: copy both directories into /usr/local/lib/Jizo
+          Mount.py                  mounting: who may mount, from where; real and test
+          Mount·Kernel.py           the backing mount, the bindfs view, and a test's view
+          Place.py                  where things are: the system root, storages, the session directory
+          CommandLine.py, Log.py    what the commands share; the log, and the outs
+
+        consumer/unprivileged
+          Jizo, session             the shell, and a session in any directory
+          session_Archive           an Archive session on the corpus
+          Shell.py                  the running shell: scope, references, the structure functions,
+                                    the tree printed, starting
+          Shell·SymbolTable.py      the symbol table structure, and building it from packages and modules
+          Shell·Session.py          the session: making, resetting, opening and locking; printing tables
+          Shell·Unix.py             the Unix commands' work
+          Session.py                the Archive module's part of a session: init, the corpus, its tables
+          Database.py               the module's tables in the session database; committing work
+          Database·schema.sql       the module's tables
+          Storage.py                the storages the session knows, sighted on each use
+          Variable.py, Operation.py variables, and operations on them
+          Printer.py                the printers
+          Digest.py                 reading a file's SHA-256 digest, and keeping it
+          ArchiveFile.py            reading and writing zip and tar files
+          Record.py               the record of what a clecate took
+          Operation·&lt;name&gt;.py      the operations: ls, Special, SameLength, Class, Prefix, Group, Git,
+                                    Archive, Expansion, Temporary, Distribution, Clecate, Restore
+          Procedure.py              the procedure's lines, and where a step stands
+          Report.py                 the reports
+          FI/Shell/                 the Shell module: help, SymbolTable, Scope, Database
+          FI/Unix.py                the Unix module
+          FI/Archive/               the Archive module: Procedure, Operation, Variable, Printer,
+                                    Report, Storage, Table
+
+        /usr/local/lib/Jizo, as install puts it there
+          privileged/               the same, its commands begun with #!/usr/bin/python3 -IB
+          unprivileged/             the same
+
+        tester/tool
+          faux_device, data_make, data_clecate, Jizo_start, setup
+          Test.py                   what the tests share
+          test_&lt;name&gt;, test_all    the tests
+      </RT·code>
+
+      <p>
+        An FI module has the name of the work module it calls, such as <RT·code>FI/Archive/Variable.py</RT·code> calling <RT·code>Variable.py</RT·code>. The shell loads an FI module under a name of its own made from its address, <RT·code>FI·Archive·Variable</RT·code>, so the two never collide. The shell's library modules carry <RT·code>Shell·</RT·code> before their names because the shell's modules and the Archive module's share one directory, and Python's one module namespace.
+      </p>
+
+      <p>
+        The Archive module depends on bindfs, and on FUSE 3, whose <RT·code>fusermount3</RT·code> a test uses to unmount, and on git. bindfs is looked for at <RT·code>/usr/bin/bindfs</RT·code>, where a package puts it, then at <RT·code>/usr/local/bin/bindfs</RT·code>, where a build from bindfs.org's retired puts it, and is refused unless root owns it and no other account can write it. On Arch, <RT·code>fuse3</RT·code> is in the official repositories and bindfs is in the AUR, whose package depends on <RT·code>fuse3</RT·code>.
+      </p>
+
+      <h1>Design: a pass's companion command</h1>
+
+      <p>
+        A pass is a patch to the project. A change the patch cannot make, to a directory tree outside the project or to a session's database made by an earlier pass, comes with the pass as a command of the same name, <RT·code>pass_&lt;N&gt;</RT·code>, run once, with <RT·code>preview</RT·code> first. One that changes a session's database copies it first, by SQLite's backup, to <RT·code>session.sqlite3.backup_pass_&lt;N&gt;</RT·code> beside it; makes the change in one transaction; refuses while Jizo has the session open; and, run again, says the change was made before and does nothing. <RT·code>pass_40</RT·code> renamed the Raisinette session's <RT·code>subsuming</RT·code> list to <RT·code>furthered</RT·code>, moved its <RT·code>new</RT·code> projects into <RT·code>unrepresented</RT·code>, and gave both their documentation.
+       <RT·code>pass_41</RT·code> moved a session to pass 41's nomenclature: the tables <RT·code>Jizo__deletion*</RT·code> renamed <RT·code>Jizo__clecate*</RT·code>, three columns, every variable, the operations' recorded functions and arguments, and the procedure's recorded steps and lines, and the standard made 12. A schema change no longer needs a session reset, which loses the session's records: a companion command moves the session across.
+      </p>
+
+      <h1>Not yet done</h1>
+
+      <ul>
+        <li>Reductions learned from reducing Raisinette by hand: the furthered, related and unrepresented git projects, each set reduced to one representative of the copies the retired archive holds, and the unrepresented copied to the corpus; a related project whose changed, untracked and ignored files the corpus holds, by digest, clecated; the limbo list, projects that differ in ignored files alone; a directory counted a project by its place, under a depot such as <RT·code>project</RT·code> or <RT·code>book</RT·code>, or beside projects; a git repository with no commits treated as a directory of files, not a group.</li>
+        <li>The administrator's commit author addresses, for <RT·code>LIST__AUTHOR_AUTHORITATIVE</RT·code>, and a list of the public projects his projects depend on.</li>
+        <li>Caches under other names taken out of the representatives: Chrome's <RT·code>Code Cache</RT·code> and <RT·code>Service Worker/CacheStorage</RT·code> under <RT·code>.config</RT·code>, <RT·code>.var/app/*/cache</RT·code>, Firefox's <RT·code>storage</RT·code>, Eclipse's <RT·code>.p2</RT·code>, and build directories; and a choice of which accounts' files are representatives, such as the archive accounts alone.</li>
+        <li>The rest of the Unix commands.</li>
+        <li>The input and output channels of every function: what each reads from and writes to, and how a person or a program chooses them, beyond the out a work function is given now.</li>
+        <li>Variables and operations as Jizo's own, in the Shell module, <RT·code>declare</RT·code> among them, with the Archive module's tables keeping only what is about storages; the Archive module's tables then named <RT·code>Archive__&lt;table&gt;</RT·code>.</li>
+        <li>Looking into 7z, rar and zstd archives, and into an archive inside an archive.</li>
+        <li>Recognising distributions by the digests of known software, such as pacman's mtree files and NIST's NSRL, as well as by their shape.</li>
+        <li>A corpus that is not an Account-Tree storage: where its session is kept on a btrfs subvolume other than <RT·code>home</RT·code>.</li>
+        <li>Operations on variables as sets: intersection, complement, iteration.</li>
+        <li>The shell as a project of its own, with the Archive module depending on it.</li>
+      </ul>
+
+      <h1>Open question</h1>
+
+      <ul>
+        <li>The name of the session directory: <RT·code>Jizo_archive-tool_data</RT·code>, from the specification, or one such as <RT·code>Archive_data</RT·code>.</li>
+      </ul>
+
+    </RT·article>
+  </body>
+</html>

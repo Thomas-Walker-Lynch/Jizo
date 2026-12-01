@@ -3,12 +3,12 @@
 """
 test_distribution
 
-Test ls_distribution, make__list__drop and distribution__delete, on fresh
-faux devices with files of this test's own added, then delete the test
+Test ls_distribution, make__list__drop and distribution__clecate, on fresh
+faux devices with files of this test's own added, then clecate the test
 data. It runs the procedure of test_procedure. It runs in the tester role,
 under the tester's account.
 
-Added to the source:
+Added to the retired archive:
 
   old/src/zlib-1.2.11/      configure, README and zlib.c: a release
   old/src/mylib/            configure and README, no version: not one
@@ -18,18 +18,21 @@ Added to the source:
   old/clones/pubproj        a git project whose origin is on github.com, its
                             one branch in the origin's: a clone
   old/clones/localwork      the same with a commit of its own: not one
+  old/clones/ownproj        a clone whose origin is published by
+                            Thomas-Walker-Lynch, the administrator: not one
   old/myproj                a git project of its own, holding
                             vendor/zlib-1.2.11: neither is one
 
   1  ls_distribution lists zlib-1.2.11, hello-2.10.tar.gz, tool-master and
      pubproj, each with its kind, and no other
   2  the administrator drops tool-master: zlib-1.2.11, hello-2.10.tar.gz and
-     pubproj are deleted; tool-master, mylib, localwork and myproj are left
-  3  deletion__restore passes them over, saying to fetch pubproj again from
+     pubproj are clecated; tool-master, mylib, localwork, ownproj and myproj
+     are left
+  3  Archive.Record.restore passes them over, saying to fetch pubproj again from
      its origin
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_distribution run
@@ -42,6 +45,7 @@ import io ,sqlite3 ,subprocess ,sys ,tarfile
 import Test
 
 URL = "https://github.com/example/pubproj.git"
+URL__OWN = "https://github.com/Thomas-Walker-Lynch/ownproj.git"
 
 
 def git(dirpa ,*argument):
@@ -55,40 +59,45 @@ def project__make(dirpa ,text):
   git(dirpa ,"commit" ,"-q" ,"-m" ,"first")
 
 def fixture(device):
-  source = device / "faux_source" / "old"
+  retired = device / "faux_retired" / "old"
   for name ,content in (("configure" ,b"#!/bin/sh\n") ,("README" ,b"zlib, of this test\n") ,("zlib.c" ,b"/* zlib */\n")):
-    Test.file__write(source / "src" / "zlib-1.2.11" / name ,content)
+    Test.file__write(retired / "src" / "zlib-1.2.11" / name ,content)
   for name ,content in (("configure" ,b"#!/bin/sh\n# mylib\n") ,("README" ,b"mylib, of this test\n")):
-    Test.file__write(source / "src" / "mylib" / name ,content)
+    Test.file__write(retired / "src" / "mylib" / name ,content)
   data = io.BytesIO()
   with tarfile.open(fileobj=data ,mode="w:gz") as t:
     content = b"hello, of this test\n"
     ti = tarfile.TarInfo("hello-2.10/README")
     ti.size = len(content)
     t.addfile(ti ,io.BytesIO(content))
-  Test.file__write(source / "src" / "hello-2.10.tar.gz" ,data.getvalue())
+  Test.file__write(retired / "src" / "hello-2.10.tar.gz" ,data.getvalue())
   for name ,content in (("Makefile" ,b"tool: tool.c\n") ,("README" ,b"tool, of this test\n") ,("tool.c" ,b"int main(){}\n")):
-    Test.file__write(source / "src" / "tool-master" / name ,content)
+    Test.file__write(retired / "src" / "tool-master" / name ,content)
   for name in ("pubproj" ,"localwork"):
-    project__make(source / "clones" / name ,f"{name}, of this test\n")
-    git(source / "clones" / name ,"remote" ,"add" ,"origin" ,URL)
-    git(source / "clones" / name ,"update-ref" ,"refs/remotes/origin/main" ,"HEAD")
-  Test.file__write(source / "clones" / "localwork" / "MORE" ,b"work of its own\n")
-  git(source / "clones" / "localwork" ,"add" ,"MORE")
-  git(source / "clones" / "localwork" ,"commit" ,"-q" ,"-m" ,"its own")
+    project__make(retired / "clones" / name ,f"{name}, of this test\n")
+    git(retired / "clones" / name ,"remote" ,"add" ,"origin" ,URL)
+    git(retired / "clones" / name ,"update-ref" ,"refs/remotes/origin/main" ,"HEAD")
+  project__make(retired / "clones" / "ownproj" ,"ownproj, of this test\n")
+  git(retired / "clones" / "ownproj" ,"remote" ,"add" ,"origin" ,URL__OWN)
+  git(retired / "clones" / "ownproj" ,"update-ref" ,"refs/remotes/origin/main" ,"HEAD")
+  Test.file__write(retired / "clones" / "localwork" / "MORE" ,b"work of its own\n")
+  git(retired / "clones" / "localwork" ,"add" ,"MORE")
+  git(retired / "clones" / "localwork" ,"commit" ,"-q" ,"-m" ,"its own")
   for name ,content in (("configure" ,b"#!/bin/sh\n# vendored\n") ,("README" ,b"vendored zlib\n")):
-    Test.file__write(source / "myproj" / "vendor" / "zlib-1.2.11" / name ,content)
-  project__make(source / "myproj" ,"myproj, of this test\n")
+    Test.file__write(retired / "myproj" / "vendor" / "zlib-1.2.11" / name ,content)
+  project__make(retired / "myproj" ,"myproj, of this test\n")
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore("list_distribution_deleted" ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore("list_distribution_clecated" ,"list_restored")
 """
 
 def test():
   data = Test.dirpa__tester() / "data"
-  old = data / "mnt" / "Jizo" / "faux_source" / "old"
+  old = data / "mnt" / "Jizo" / "faux_retired" / "old"
   module = Test.procedure()
   check = Test.Check()
   print("test_distribution")
@@ -96,22 +105,22 @@ def test():
 
   said = Test.shell(module.SHELL__LOOK)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
   found = sorted((bytes(r[0]).decode() ,r[1]) for r in connection.execute(
     "SELECT n.path ,k.key FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__variable v ON v.id = e.variable"
-    " JOIN Jizo__member k ON k.variable = e.variable AND k.member = e.member WHERE v.name = 'list_distribution_source'"))
+    " JOIN Jizo__member k ON k.variable = e.variable AND k.member = e.member WHERE v.name = 'list_distribution_retired'"))
   connection.close()
   check("1  zlib-1.2.11, hello-2.10.tar.gz, tool-master and pubproj, with their kinds, and no other"
         ,found == [("old/clones/pubproj" ,"clone") ,("old/src/hello-2.10.tar.gz" ,"release-archive")
                    ,("old/src/tool-master" ,"release") ,("old/src/zlib-1.2.11" ,"release")] ,repr(found))
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE.replace(module.DROP__DISTRIBUTION
-                                                 ,"drop__distribution = ['/mnt/Jizo/faux_source/old/src/tool-master']"))
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE.replace(module.DROP__DISTRIBUTION
+                                                 ,"drop__distribution = ['/mnt/Jizo/faux_retired/old/src/tool-master']"))
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  check("2  zlib-1.2.11, hello-2.10.tar.gz and pubproj are deleted"
+  check("2  zlib-1.2.11, hello-2.10.tar.gz and pubproj are clecated"
         ,not any((old / p).exists() for p in ("src/zlib-1.2.11" ,"src/hello-2.10.tar.gz" ,"clones/pubproj")) ,said)
-  check("2  tool-master, dropped, mylib, localwork and myproj are left"
-        ,all((old / p).exists() for p in ("src/tool-master/tool.c" ,"src/mylib/README" ,"clones/localwork/MORE"
+  check("2  tool-master, dropped, mylib, localwork, ownproj and myproj are left"
+        ,all((old / p).exists() for p in ("src/tool-master/tool.c" ,"src/mylib/README" ,"clones/localwork/MORE" ,"clones/ownproj/README"
                                           ,"myproj/vendor/zlib-1.2.11/configure")) ,said)
   said = Test.shell(SHELL__RESTORE)
   check("3  the restore passes them over, saying to fetch pubproj again from its origin"

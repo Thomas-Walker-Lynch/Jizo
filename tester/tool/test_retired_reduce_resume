@@ -1,0 +1,136 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_retired_reduce_resume
+
+Test that Archive.Procedure.retired__reduce carries on an interrupted look
+step, on fresh faux devices made large: a 2 GiB file on the corpus,
+and a copy of it on the retired archive, so the first make__class__sha256 runs long
+enough to be interrupted. Then clecate the test data. It runs in the tester
+role, under the tester's account.
+
+  1  interrupted (SIGINT, as Ctrl-C at the prompt) while make__class__sha256
+     runs, the look step stops at that line, says so, and leaves the
+     operation running; nothing on the retired archive changes
+  2  called again as before, it passes over the finished lines, carries on
+     the operation left running, and finishes the look, with no error
+  3  no operation is left running, and every member of the digest classes
+     appears once
+  4  a third call with preview=True finds the look done, and runs no line
+  5  a line whose work was committed, the interrupt landing before the line
+     was recorded finished, is recorded finished and not run again: a declare,
+     and the make__class__sha256 line
+  6  the retired archive read-write, it clecates what the first test clecates, and the
+     large copy with its directory
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_retired_reduce_resume run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,signal ,subprocess ,sys ,time
+import Test
+
+CALL = 'Archive.Procedure.retired__reduce("faux_corpus" ,"faux_retired"{})\n'
+SECOND__WAIT = 120
+
+
+def operation__running(function):
+  "True when an operation of function is recorded running in the session"
+  try:
+    connection = Test.db()
+    try:
+      return connection.execute("SELECT 1 FROM Jizo__operation WHERE function = ? AND state = 'running'"
+                                ,(function,)).fetchone() is not None
+    finally:
+      connection.close()
+  except Exception:
+    return False
+
+def shell__interrupted(text ,function):
+  """
+  Run text at Jizo's prompt, and send SIGINT to the shell once an operation of
+  function is running; the shell's output, and whether the signal was sent.
+  """
+  env = dict(os.environ ,PYTHONUNBUFFERED="1")
+  process = subprocess.Popen(["Jizo_start"] ,stdin=subprocess.PIPE ,stdout=subprocess.PIPE ,stderr=subprocess.STDOUT
+                             ,text=True ,cwd=Test.dirpa__tester() ,env=env ,start_new_session=True)
+  process.stdin.write(text)
+  process.stdin.close()
+  is__sent = False
+  deadline = time.monotonic() + SECOND__WAIT
+  while process.poll() is None and time.monotonic() < deadline:
+    if operation__running(function):
+      time.sleep(0.5)
+      os.killpg(process.pid ,signal.SIGINT)
+      is__sent = True
+      break
+    time.sleep(0.05)
+  said = process.communicate(timeout=SECOND__WAIT)[0]
+  return said ,is__sent
+
+def running__count():
+  connection = Test.db()
+  try:
+    return connection.execute("SELECT count(*) FROM Jizo__operation WHERE state = 'running'").fetchone()[0]
+  finally:
+    connection.close()
+
+def is__each_once(name):
+  "every node of the variable's members appears once"
+  list__node = [node for member in Test.members(name) for part in member for node in part]
+  return len(list__node) == len(set(list__node)) and len(list__node) > 0
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
+  check = Test.Check()
+  print("test_retired_reduce_resume")
+  Test.setup(lambda device: None ,large=True)
+  before = Test.snapshot(retired)
+
+  said ,is__sent = shell__interrupted(CALL.format(" ,preview=True") ,"make__class__sha256")
+  check("1  interrupted: the look step stops at the make__class__sha256 line, the operation left running"
+        ,is__sent and "the look step stopped at its line 39: interrupted" in said and running__count() > 0
+        and Test.snapshot(retired) == before ,said[-1500:])
+
+  said = Test.shell(CALL.format(" ,preview=True"))
+  check("2  called again: the finished lines passed over, the operation carried on, the look finished"
+        ,Test.is__clean(said) and "lines of the look step finished before; passed over" in said
+        and "procedure: carrying on make__class__sha256" in said and "retired__reduce  previewed" in said
+        and "procedure> declare(\"list_group_corpus\"" not in said ,said[-2500:])
+  check("3  no operation is left running" ,running__count() == 0)
+  check("3  every member of the digest classes appears once" ,is__each_once("list_class_sha256"))
+
+  said = Test.shell(CALL.format(" ,preview=True"))
+  check("4  a third preview finds the look done, and runs no line"
+        ,"the look step was done before; its lists are used" in said and "procedure>" not in said ,said[-1500:])
+
+  connection = Test.db()
+  connection.execute("UPDATE Jizo__procedure__line SET finished = NULL WHERE step = 'look' AND position IN (37 ,38)")
+  connection.commit()
+  connection.close()
+  said = Test.shell(CALL.format(" ,preview=True"))
+  check("5  lines done but not recorded finished are recorded, not run again"
+        ,Test.is__clean(said) and said.count("was done before it could be recorded; recorded now") == 2
+        and "procedure>" not in said and "retired__reduce  previewed" in said ,said[-1500:])
+
+  Test.retired__read_write()
+  said = Test.shell(CALL.format(""))
+  check("no error at the prompt" ,Test.is__clean(said) ,said[-2500:])
+  removed = set(before) - set(Test.snapshot(retired))
+  expected = {p for p in before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
+  expected |= {b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"
+               ,b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo" ,b"old/video/large-copy.bin" ,b"old/video"}
+  check("6  the retired archive loses what the first test's retired does, and the large copy with its directory"
+        ,removed == expected ,repr(sorted(removed ^ expected)))
+
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_retired_reduce_resume" ,__doc__ ,test))

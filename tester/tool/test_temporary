@@ -3,11 +3,11 @@
 """
 test_temporary
 
-Test ls_temporary and temporary__delete, on fresh faux devices with files
-of this test's own added, then delete the test data. It runs the procedure
+Test ls_temporary and temporary__clecate, on fresh faux devices with files
+of this test's own added, then clecate the test data. It runs the procedure
 of test_procedure. It runs in the tester role, under the tester's account.
 
-Added to the source: old/build2/.cache/blob; old/py/m.py, with
+Added to the retired archive: old/build2/.cache/blob; old/py/m.py, with
 old/py/__pycache__/m.cpython-313.pyc; old/c/prog.c with old/c/prog.o, and
 old/c/orphan.o, with no source; old/c/.#prog.c, Emacs's lock, a symbolic
 link; old/c/prog.c~ and old/c/#prog.c#, a backup and an autosave; and
@@ -16,15 +16,15 @@ its own, so none is a duplicate.
 
   1  the temporary list is old/build2/.cache, old/py/__pycache__,
      old/c/prog.o and old/c/.#prog.c
-  2  with the source read-only, temporary__delete deletes none, says why,
+  2  with the retired archive read-only, temporary__clecate clecates none, says why,
      and keeps no record
-  3  read-write, it deletes the four; orphan.o, prog.c, prog.c~, #prog.c#,
+  3  read-write, it clecates the four; orphan.o, prog.c, prog.c~, #prog.c#,
      m.py and the git project's __pycache__ are left; old/build2, empty
      then, is removed
-  4  deletion__restore passes the four over, as nothing of them was kept
+  4  Archive.Record.restore passes the four over, as nothing of them was kept
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_temporary run
@@ -38,33 +38,37 @@ import Test
 
 
 def fixture(device):
-  source = device / "faux_source"
-  Test.file__write(source / "old" / "build2" / ".cache" / "blob" ,b"a cached download\n")
-  Test.file__write(source / "old" / "py" / "m.py" ,b"print('m')\n")
-  Test.file__write(source / "old" / "py" / "__pycache__" / "m.cpython-313.pyc" ,b"compiled m\n")
-  Test.file__write(source / "old" / "c" / "prog.c" ,b"int main(void){ return 1; }\n")
-  Test.file__write(source / "old" / "c" / "prog.o" ,b"object of prog\n")
-  Test.file__write(source / "old" / "c" / "orphan.o" ,b"object with no source\n")
-  os.symlink("tester@host.1234" ,source / "old" / "c" / ".#prog.c")
-  Test.file__write(source / "old" / "c" / "prog.c~" ,b"int main(void){ return 0; } /* before */\n")
-  Test.file__write(source / "old" / "c" / "#prog.c#" ,b"int main(void){ return 2; } /* unsaved */\n")
-  Test.file__write(source / "old" / "git" / "other" / "__pycache__" / "x.pyc" ,b"compiled x\n")
+  retired = device / "faux_retired"
+  Test.file__write(retired / "old" / "build2" / ".cache" / "blob" ,b"a cached download\n")
+  Test.file__write(retired / "old" / "py" / "m.py" ,b"print('m')\n")
+  Test.file__write(retired / "old" / "py" / "__pycache__" / "m.cpython-313.pyc" ,b"compiled m\n")
+  Test.file__write(retired / "old" / "c" / "prog.c" ,b"int main(void){ return 1; }\n")
+  Test.file__write(retired / "old" / "c" / "prog.o" ,b"object of prog\n")
+  Test.file__write(retired / "old" / "c" / "orphan.o" ,b"object with no source\n")
+  os.symlink("tester@host.1234" ,retired / "old" / "c" / ".#prog.c")
+  Test.file__write(retired / "old" / "c" / "prog.c~" ,b"int main(void){ return 0; } /* before */\n")
+  Test.file__write(retired / "old" / "c" / "#prog.c#" ,b"int main(void){ return 2; } /* unsaved */\n")
+  Test.file__write(retired / "old" / "git" / "other" / "__pycache__" / "x.pyc" ,b"compiled x\n")
 
 SHELL__READ_ONLY = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_temporary_deleted_read-only" ,"path" ,"the temporary nodes deleted with the source read-only: none")
-temporary__delete("list_temporary_source" ,"list_temporary_deleted_read-only")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_temporary_clecated_read-only" ,"path" ,"the temporary nodes clecated with the retired archive read-only: none")
+temporary__clecate("list_temporary_retired" ,"list_temporary_clecated_read-only")
 """
 
 SHELL__RESTORE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore("list_temporary_deleted" ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore("list_temporary_clecated" ,"list_restored")
 """
 
 def test():
   data = Test.dirpa__tester() / "data"
-  source = data / "mnt" / "Jizo" / "faux_source"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
   module = Test.procedure()
   check = Test.Check()
   print("test_temporary")
@@ -73,27 +77,27 @@ def test():
 
   said = Test.shell(module.SHELL__LOOK)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  found = sorted(m[0][0][1] for m in Test.members("list_temporary_source"))
+  found = sorted(m[0][0][1] for m in Test.members("list_temporary_retired"))
   check("1  the temporary list is .cache, __pycache__, prog.o and .#prog.c" ,found == list__temporary ,repr(found))
   said = Test.shell(SHELL__READ_ONLY)
-  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_accumulator" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
-  count__record = connection.execute("SELECT COUNT(*) FROM Jizo__deletion WHERE kind = 'temporary'").fetchone()[0]
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  count__record = connection.execute("SELECT COUNT(*) FROM Jizo__clecate WHERE kind = 'temporary'").fetchone()[0]
   connection.close()
-  check("2  read-only, none is deleted, it says why, and no record is kept"
-        ,all(os.path.lexists(source / p) for p in list__temporary) and said.count("mounted read-only") == 4
+  check("2  read-only, none is clecated, it says why, and no record is kept"
+        ,all(os.path.lexists(retired / p) for p in list__temporary) and said.count("mounted read-only") == 4
         and count__record == 0 ,said)
-  Test.source__read_write()
-  said = Test.shell(module.SHELL__DELETE)
+  Test.retired__read_write()
+  said = Test.shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,Test.is__clean(said) ,said)
-  check("3  the four are deleted" ,not any(os.path.lexists(source / p) for p in list__temporary) ,said)
+  check("3  the four are clecated" ,not any(os.path.lexists(retired / p) for p in list__temporary) ,said)
   check("3  orphan.o, prog.c, prog.c~, #prog.c#, m.py and the git project's __pycache__ are left"
-        ,all((source / p).is_file() for p in ("old/c/orphan.o" ,"old/c/prog.c" ,"old/c/prog.c~" ,"old/c/#prog.c#" ,"old/py/m.py"
+        ,all((retired / p).is_file() for p in ("old/c/orphan.o" ,"old/c/prog.c" ,"old/c/prog.c~" ,"old/c/#prog.c#" ,"old/py/m.py"
                                                 ,"old/git/other/__pycache__/x.pyc")))
-  check("3  old/build2, empty then, is removed" ,not (source / "old" / "build2").exists() ,said)
+  check("3  old/build2, empty then, is removed" ,not (retired / "old" / "build2").exists() ,said)
   said = Test.shell(SHELL__RESTORE)
-  check("4  deletion__restore passes the four over"
-        ,re.search(r"^ +4  temporary, deleted for good, passed over$" ,said ,re.M) is not None
-        and not any(os.path.lexists(source / p) for p in list__temporary) ,said)
+  check("4  Archive.Record.restore passes the four over"
+        ,re.search(r"^ +4  temporary, clecated for good, passed over$" ,said ,re.M) is not None
+        and not any(os.path.lexists(retired / p) for p in list__temporary) ,said)
   return check.summary()
 
 if __name__ == "__main__":

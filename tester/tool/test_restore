@@ -3,32 +3,37 @@
 """
 test_restore
 
-Test that the deletions of the procedure can be undone, on fresh faux
-devices, then delete the test data. It runs in the tester role, under the
+Test that the clecates of the procedure can be undone, on fresh faux
+devices, then clecate the test data. It runs in the tester role, under the
 tester's account. It runs the shell lines of test_procedure, the procedure
-for a real drive, then deletion__restore.
+for a real drive, then Archive.Record.restore.
 
-To the faux source it adds old/git/demo-reflog: a clone of the
-accumulator's demo with a commit of its own, then reset back, so that the
+To the faux retired it adds old/git/demo-reflog: a clone of the
+corpus's demo with a commit of its own, then reset back, so that the
 commit is reachable from its reflog alone.
 
-  1  demo-reflog is not subsumed: its reflog names a commit the accumulator
-     lacks; it is sorted subsuming, and left
-  2  each deletion's log line is followed by the call undoing it alone
-  3  a record of deletions not restored cannot be deleted
+  1  demo-reflog is not subsumed: its reflog names a commit the corpus
+     lacks; it is sorted furthered, and left
+  2  each clecate's log line names its record, and no call to undo it
+     follows
+  3  a record of clecates not restored cannot be clecated
   4  a preview of the restore names the two projects, four files and four
      directories, and changes nothing
   5  under= one file restores that file alone, with its content, mode and
      modification time, making the directory that held it
-  6  the restore of the rest gives back the source as it was: every node,
+  5b Archive.Record.find('a-copy') prints the record of a-copy.txt's
+     clecate; Archive.Record.undo of that record, previewed, changes
+     nothing, then puts the file back, recorded in list_undone; find with
+     all=True then says it was undone, and without it finds nothing
+  6  the restore of the rest gives back the retired archive as it was: every node,
      the content of every file and the files of every repository, but the
      objects and the index; the restored files' modes and modification
      times; and the restored directories' modification times. The restored
      projects are whole, by git fsck, with their working trees clean.
-  7  restored again, every deletion is passed over as restored before
+  7  restored again, every clecate is passed over as restored before
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
-passes, and 1 otherwise. The test data is deleted at the end, whatever
+passes, and 1 otherwise. The test data is clecated at the end, whatever
 happened.
 
 Usage: test_restore run
@@ -39,6 +44,7 @@ Usage: test_restore run
 
 import importlib.machinery ,importlib.util ,os ,re ,stat ,subprocess ,sys
 from pathlib import Path
+import Test
 
 
 class TestError(Exception):
@@ -75,7 +81,7 @@ def git(dirpa ,*argument):
                          ,*argument] ,capture_output=True ,text=True ,check=True).stdout
 
 def is__git_object(path):
-  "whether path, relative to the source's root, is in a repository's objects, or is its index, which a restore makes anew"
+  "whether path, relative to the retired archive's root, is in a repository's objects, or is its index, which a restore makes anew"
   part = path.split(b"/")
   for i ,p in enumerate(part):
     if p == b".git" or p.endswith(b".git"):
@@ -84,30 +90,38 @@ def is__git_object(path):
   return False
 
 
-SHELL__RECORD_DELETE = """\
-Jizo.Variable.delete("list_directory_deleted")
+SHELL__RECORD_CLECATE = """\
+Archive.Variable.clecate("list_directory_clecated")
 """
 
 SHELL__PREVIEW = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored" ,"path" ,"the source nodes restored")
-deletion__restore(["list_directory_deleted" ,"list_git-project_deleted" ,"list_file_deleted"] ,"list_restored" ,preview=True)
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored" ,"path" ,"the retired nodes restored")
+restore(["list_directory_clecated" ,"list_git-project_clecated" ,"list_file_clecated"] ,"list_restored" ,preview=True)
 """
 
 SHELL__ONE = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-deletion__restore("list_file_deleted" ,"list_restored" ,under="/mnt/Jizo/faux_source/deep/1/2/big-copy.bin")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+restore("list_file_clecated" ,"list_restored" ,under="/mnt/Jizo/faux_retired/deep/1/2/big-copy.bin")
 """
 
 SHELL__REST = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-deletion__restore(["list_directory_deleted" ,"list_git-project_deleted" ,"list_file_deleted"] ,"list_restored")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+restore(["list_directory_clecated" ,"list_git-project_clecated" ,"list_file_clecated"] ,"list_restored")
 """
 
 SHELL__AGAIN = """\
-Shell.Scope.insert(-1 ,Jizo.Operation)
-declare("list_restored_again" ,"path" ,"the source nodes restored, the second time")
-deletion__restore(["list_directory_deleted" ,"list_git-project_deleted" ,"list_file_deleted"] ,"list_restored_again")
+Shell.Scope.insert(-1 ,Archive.List)
+Shell.Scope.insert(-1 ,Archive.Clecate)
+Shell.Scope.insert(-1 ,Archive.Record)
+Archive.Variable.declare("list_restored_again" ,"path" ,"the retired nodes restored, the second time")
+restore(["list_directory_clecated" ,"list_git-project_clecated" ,"list_file_clecated"] ,"list_restored_again")
 """
 
 
@@ -117,7 +131,7 @@ deletion__restore(["list_directory_deleted" ,"list_git-project_deleted" ,"list_f
 def test():
   dirpa = dirpa__tester()
   data = dirpa / "data"
-  source = data / "mnt" / "Jizo" / "faux_source"
+  retired = data / "mnt" / "Jizo" / "faux_retired"
   module = procedure()
   count = {"PASS": 0 ,"FAIL": 0}
 
@@ -127,63 +141,79 @@ def test():
     print(f"  {result}  {text}" + (f"\n        {detail}" if detail and not is__true else ""))
 
   def stat__of(path):
-    s = os.lstat(os.fsencode(source) + b"/" + path)
+    s = os.lstat(os.fsencode(retired) + b"/" + path)
     return stat.S_IMODE(s.st_mode) ,s.st_mtime_ns
 
   print("test_restore")
-  command("data_dealloc" ,"run")
+  command("data_clecate" ,"run")
   command("faux_device" ,"make")
   device = data / "dev" / "mapper"
-  reflog = device / "faux_source" / "old" / "git" / "demo-reflog"
-  subprocess.run(["git" ,"clone" ,"-q" ,str(device / "faux_accumulator" / "home" / "Account-Tree" / "account-data"
+  reflog = device / "faux_retired" / "old" / "git" / "demo-reflog"
+  subprocess.run(["git" ,"clone" ,"-q" ,str(device / "faux_corpus" / "home" / "Account-Tree" / "account-data"
                                             / "Thomas·developer" / "project" / "demo") ,str(reflog)] ,check=True)
   (reflog / "README").write_text((reflog / "README").read_text() + "a line kept by the reflog alone\n")
-  git(reflog ,"commit" ,"-q" ,"-a" ,"-m" ,"a commit the accumulator lacks")
+  git(reflog ,"commit" ,"-q" ,"-a" ,"-m" ,"a commit the corpus lacks")
   git(reflog ,"reset" ,"-q" ,"--hard" ,"HEAD~1")
-  command("mount" ,"test" ,"faux_accumulator")
-  command("mount" ,"test" ,"faux_source" ,"read-only")
-  command("session" ,"test" ,"make" ,"/mnt/Jizo/faux_accumulator")
-  before = module.snapshot(source)
+  command("mount" ,"test" ,"faux_corpus")
+  command("mount" ,"test" ,"faux_retired" ,"read-only")
+  command("session_Archive" ,"test" ,"make" ,"/mnt/Jizo/faux_corpus")
+  before = module.snapshot(retired)
   list__file = [b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"]
   list__directory = [b"deep" ,b"deep/1" ,b"deep/1/2"]
   stat__before = {p: stat__of(p) for p in list__file + list__directory}
 
-  print("1 to 3  the procedure: look, then delete")
+  print("1 to 3  the procedure: look, then clecate")
   said = shell(module.SHELL__LOOK)
-  check("1  demo-reflog is sorted subsuming, by the commit its reflog alone names"
-        ,re.search(r"^  subsuming +/mnt/Jizo/faux_source/old/git/demo-reflog" ,said ,re.M) is not None ,said)
-  command("unmount" ,"test" ,"faux_source")
-  command("mount" ,"test" ,"faux_source")
-  said = shell(module.SHELL__DELETE)
+  check("1  demo-reflog is sorted furthered, by the commit its reflog alone names"
+        ,re.search(r"^  furthered +/mnt/Jizo/faux_retired/old/git/demo-reflog" ,said ,re.M) is not None ,said)
+  command("unmount" ,"test" ,"faux_retired")
+  command("mount" ,"test" ,"faux_retired")
+  said = shell(module.SHELL__CLECATE)
   check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
-  check("1  demo-reflog is left" ,(source / "old" / "git" / "demo-reflog" / ".git").is_dir())
-  check("2  each deletion is followed by the call undoing it alone"
-        ,len(re.findall(r"^  deleted .*\n  undo +deletion__restore\(\"list_[a-z_-]+\" ,\"<restored>\" ,under='/mnt/Jizo/faux_source/"
-                        ,said ,re.M)) == 10 ,said)
-  said = shell(SHELL__RECORD_DELETE)
-  check("3  a record of deletions not restored cannot be deleted" ,"list_directory_deleted records 4 deletions not restored" in said ,said)
+  check("1  demo-reflog is left" ,(retired / "old" / "git" / "demo-reflog" / ".git").is_dir())
+  check("2  each clecate's line names its record, and no call to undo it follows"
+        ,len(re.findall(r"^  clecated +/mnt/Jizo/faux_retired/\S.*\(record \d+:\d+" ,said ,re.M)) == 10
+        and "\n  undo " not in said and "Archive.Record.find(<part of a path>)" in said ,said)
+  said = shell(SHELL__RECORD_CLECATE)
+  check("3  a record of clecates not restored cannot be clecated" ,"list_directory_clecated records 4 clecates not restored" in said ,said)
 
   print("4  a preview of the restore")
-  after__delete = module.snapshot(source)
+  after__clecate = module.snapshot(retired)
   said = shell(SHELL__PREVIEW)
   check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
   check("4  it names the two projects, four files and four directories" ,said.count("\n  would restore") == 10 ,said)
-  check("4  it changes nothing" ,module.snapshot(source) == after__delete)
+  check("4  it changes nothing" ,module.snapshot(retired) == after__clecate)
 
   print("5  one file restored, by under=")
   said = shell(SHELL__ONE)
   path = b"deep/1/2/big-copy.bin"
   check("5  that file alone is restored, with its content" ,said.count("\n  restored ") == 1
-        and module.snapshot(source).get(path) == before[path] ,said)
+        and module.snapshot(retired).get(path) == before[path] ,said)
   check("5  with its mode and modification time" ,stat__of(path) == stat__before[path] ,repr((stat__of(path) ,stat__before[path])))
   check("5  the directories that held it are made, and said" ,said.count("\n  made ") == 1 ,said)
+
+  print("5b  one file found, and undone by its record")
+  said = shell('Archive.Record.find("a-copy")\n')
+  match = re.search(r"(?:^|>>> )  (\d+:\d+) +file .* /mnt/Jizo/faux_retired/old/photo/a-copy\.txt$" ,said ,re.M)
+  check("5b  find prints the record of a-copy.txt's clecate" ,match is not None and "1 clecate record whose path holds 'a-copy'" in said
+        ,said)
+  record = match.group(1) if match else "0:0"
+  path = b"old/photo/a-copy.txt"
+  said = shell(f'Archive.Record.undo("{record}" ,preview=True)\n')
+  check("5b  the undo, previewed, changes nothing" ,"would restore" in said and path not in module.snapshot(retired) ,said)
+  said = shell(f'Archive.Record.undo("{record}")\n')
+  check("5b  the undo puts the file back, with its content" ,"error:" not in said and module.snapshot(retired).get(path) == before[path]
+        and len(Test.members("list_undone")) == 1 ,said)
+  said = shell('Archive.Record.find("a-copy" ,all=True)\nArchive.Record.find("a-copy")\n')
+  check("5b  find with all says it was undone; without, it finds nothing"
+        ,"undone by operation" in said and "0 clecate records whose path holds 'a-copy', not counting those undone" in said ,said)
 
   print("6  the rest restored")
   said = shell(SHELL__REST)
   check("no error at the prompt" ,"error:" not in said and "Traceback" not in said and "\n  left" not in said ,said)
-  restored = module.snapshot(source)
+  restored = module.snapshot(retired)
   differ = sorted(p for p in set(before) | set(restored) if not is__git_object(p) and before.get(p) != restored.get(p))
-  check("6  the source is as it was: every node, every file's content, every repository file"
+  check("6  the retired archive is as it was: every node, every file's content, every repository file"
         ,not differ ,repr(differ))
   check("6  the restored files have their modes and modification times"
         ,all(stat__of(p) == stat__before[p] for p in list__file)
@@ -191,15 +221,15 @@ def test():
   check("6  the restored directories have their modification times"
         ,all(stat__of(p) == stat__before[p] for p in list__directory)
         ,repr([(p ,stat__of(p) ,stat__before[p]) for p in list__directory]))
-  project = source / "old" / "git" / "demo-old"
+  project = retired / "old" / "git" / "demo-old"
   check("6  the restored projects are whole, and their working trees clean"
         ,subprocess.run(["git" ,"-C" ,str(project) ,"fsck" ,"--no-dangling" ,"--no-progress"] ,capture_output=True).returncode == 0
-        and subprocess.run(["git" ,"--git-dir" ,str(source / "old" / "git" / "demo.git") ,"fsck" ,"--no-dangling" ,"--no-progress"] ,capture_output=True).returncode == 0
+        and subprocess.run(["git" ,"--git-dir" ,str(retired / "old" / "git" / "demo.git") ,"fsck" ,"--no-dangling" ,"--no-progress"] ,capture_output=True).returncode == 0
         and git(project ,"status" ,"--porcelain" ,"--ignored") == "")
 
   print("7  restored again")
   said = shell(SHELL__AGAIN)
-  check("7  every deletion is passed over, as restored before" ,module.snapshot(source) == restored
+  check("7  every clecate is passed over, as restored before" ,module.snapshot(retired) == restored
         and "\n  restored " not in said and re.search(r"^ +10  restored before$" ,said ,re.M) is not None ,said)
 
   print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
@@ -218,13 +248,14 @@ def CLI(argv=None):
     print("Error: run test_restore with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
+    Test.PATH__check()
     return test()
-  except TestError as error:
+  except (TestError ,Test.TestError) as error:
     print(f"Error: {error}" ,file=sys.stderr)
     return 1
   finally:
-    # the test data is deleted whatever happened, so no view is left mounted
-    subprocess.run(["data_dealloc" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
+    # the test data is clecated whatever happened, so no view is left mounted
+    subprocess.run(["data_clecate" ,"run"] ,capture_output=True ,cwd=dirpa__tester())
 
 if __name__ == "__main__":
   sys.exit(CLI())
