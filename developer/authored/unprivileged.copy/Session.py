@@ -4,15 +4,17 @@ Session - Jizo's part of a shell session: the corpus storage and
 Jizo's tables in the session database.
 
 A Jizo session is on the corpus storage, in
-<storage root>/home/Jizo_archive-tool_data, and is made there by Jizo's
-session command, which makes Jizo's tables and records in Jizo__session
-which storage the corpus is, and whether the session is a test. Jizo's
+<storage root>/home/Jizo_archive-tool_data, where Jizo's session command
+makes it, or on the machine's own disk, in /var/lib/Jizo/<corpus name>, as
+Place says. The session command makes Jizo's tables and records in
+Jizo__session which storage the corpus is, and whether the session is a
+test. Jizo's
 tables need to know the corpus, so a session made with the shell's own
 session command has none, and Jizo refuses it.
 
 init is called by the shell when a session opens. It checks Jizo's tables,
-sets the system root for a test session, checks that the session is where
-the corpus's Jizo directory is, and sights the corpus. It holds no
+sets the system root for a test session, checks that the session is in one
+of its corpus's two places, and sights the corpus. It holds no
 state that a computation needs: running it again after an interruption
 gives the same result.
 """
@@ -74,10 +76,10 @@ def init(connection):
     raise SessionError(f"{error}; this empties the session, clecating every variable, and makes Jizo's tables again:"
                        f" {command}")
   here = dirpa__of(connection)
-  expected = os.path.realpath(Place.dirpa__Jizo_data(Place.dirpa__storage(r["storage"])))
-  if here != expected:
-    raise SessionError(f"this session records the corpus {r['storage']}, whose Jizo session is at {expected},"
-                       f" but the session is at {here}")
+  list__place = [os.path.realpath(p) for p in Place.dirpa__session_of(r["storage"])]
+  if here not in list__place:
+    raise SessionError(f"this session records the corpus {r['storage']}, whose Jizo session is at {list__place[0]}"
+                       f" or {list__place[1]}, but the session is at {here}")
   Storage.sight(d ,r["storage"])
   db ,storage ,dirpa = d ,r["storage"] ,here
 

@@ -23,10 +23,14 @@ tester directory; a path outside tester/data is refused. root__set is called
 once, before anything else, and every function here then answers for the
 real run or the test.
 
-Jizo's session is on the corpus storage, in
-<storage root>/home/Jizo_archive-tool_data. On an Account-Tree storage /home
+Jizo's session is in one of two places. On the corpus storage, in
+<storage root>/home/Jizo_archive-tool_data: on an Account-Tree storage /home
 is the btrfs subvolume holding the homes, so a rollback of the subvolume rolls
-the session database back with the homes it describes.
+the session database back with the homes it describes. Or on the machine's
+own disk, in /var/lib/Jizo/<corpus name>, where /var/lib holds the lasting
+data of the machine's programs: the session, which on a large drive grows to
+gigabytes, and the backups each pass makes of it, then take no room from the
+corpus, at the cost of that rollback.
 """
 
 import os
@@ -36,6 +40,8 @@ import Mount·Kernel as Kernel
 
 DIRPA__MOUNT__REAL = Path(Kernel.DIRPA__VIEW)
 DIRPA__DEVICE__REAL = Path("/dev/mapper")
+# where a session kept on the machine's own disk is, one directory for each corpus
+DIRPA__SESSION_LOCAL__REAL = Path("/var/lib/Jizo")
 DIRPR__TEST_DATA = Path("tester") / "data"
 
 # Jizo's data directory, relative to a storage's root: the session directory
@@ -69,6 +75,7 @@ is__test = False
 dirpa__mount = DIRPA__MOUNT__REAL
 dirpa__device = DIRPA__DEVICE__REAL
 dirpa__test_data = None
+dirpa__session_local = DIRPA__SESSION_LOCAL__REAL
 
 def root__set(test):
   """
@@ -76,7 +83,7 @@ def root__set(test):
   devices are: /mnt/Jizo and /dev/mapper in a real run, and the same under
   tester/data, which is the test's /, in a test.
   """
-  global is__test ,dirpa__mount ,dirpa__device ,dirpa__test_data
+  global is__test ,dirpa__mount ,dirpa__device ,dirpa__test_data ,dirpa__session_local
   if test:
     repo_home = os.environ.get("REPO_HOME")
     if not repo_home:
@@ -84,10 +91,12 @@ def root__set(test):
     dirpa__test_data = Path(os.path.realpath(repo_home)) / DIRPR__TEST_DATA
     dirpa__mount = dirpa__test_data / DIRPA__MOUNT__REAL.relative_to("/")
     dirpa__device = dirpa__test_data / DIRPA__DEVICE__REAL.relative_to("/")
+    dirpa__session_local = dirpa__test_data / DIRPA__SESSION_LOCAL__REAL.relative_to("/")
   else:
     dirpa__test_data = None
     dirpa__mount = DIRPA__MOUNT__REAL
     dirpa__device = DIRPA__DEVICE__REAL
+    dirpa__session_local = DIRPA__SESSION_LOCAL__REAL
   is__test = bool(test)
 
 def is__in_test_data(dirpa):
@@ -212,6 +221,10 @@ def bytes__text(path):
 
 def dirpa__Jizo_data(dirpa__storage_root):
   return Path(dirpa__storage_root) / DIRR__JIZO_DATA
+
+def dirpa__session_of(name__corpus):
+  "the places a session of the corpus named name__corpus is: on the corpus, and on the machine's own disk"
+  return [dirpa__Jizo_data(dirpa__storage(name__corpus)) ,dirpa__session_local / name__corpus]
 
 def is__Account_Tree_storage(dirpa__storage_root):
   return (Path(dirpa__storage_root) / DIRR__ACCOUNT_DATA).is_dir()

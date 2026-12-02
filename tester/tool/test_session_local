@@ -1,0 +1,62 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_session_local
+
+Test a session kept on the machine's own disk, in /var/lib/Jizo/<corpus
+name>, on fresh faux devices; then clecate the test data. It runs in the
+tester role, under the tester's account. In a test, / is tester/data, so the
+place is tester/data/var/lib/Jizo/faux_corpus.
+
+  1  the session, copied there by SQLite's backup, opens, and says it is
+     there, its corpus faux_corpus
+  2  a copy in a directory named for no corpus, /var/lib/Jizo/elsewhere, is
+     refused, naming the two places its corpus's session is
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise. The test data is clecated at the end, whatever
+happened.
+
+Usage: test_session_local run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import sqlite3 ,subprocess ,sys
+import Test
+
+def copy(source ,dirpa):
+  "the session database at source copied by SQLite's backup into the directory dirpa, made if missing"
+  dirpa.mkdir(parents=True ,mode=0o700 ,exist_ok=True)
+  connection ,backup = sqlite3.connect(source) ,sqlite3.connect(dirpa / "session.sqlite3")
+  try: connection.backup(backup)
+  finally: backup.close() ; connection.close()
+
+def jizo(dirpa ,text):
+  "Jizo's output on the session at dirpa, given the lines of text, refused or not"
+  result = subprocess.run(["Jizo" ,str(dirpa) ,"FI" ,"Archive"] ,input=text ,capture_output=True ,text=True
+                          ,cwd=Test.dirpa__tester())
+  return result.stdout + result.stderr
+
+def test():
+  data = Test.dirpa__tester() / "data"
+  source = data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3"
+  local ,elsewhere = data / "var" / "lib" / "Jizo" / "faux_corpus" ,data / "var" / "lib" / "Jizo" / "elsewhere"
+  check = Test.Check()
+  print("test_session_local")
+  Test.setup(lambda device: None)
+  copy(source ,local)
+  said = jizo(local ,"Archive.Report.state()\n")
+  check("1  the session in /var/lib/Jizo/faux_corpus opens, and says it is there, its corpus faux_corpus"
+        ,Test.is__clean(said) and "/var/lib/Jizo/faux_corpus/session.sqlite3" in said and "faux_corpus       corpus" in said
+        ,said[-1500:])
+  copy(source ,elsewhere)
+  said = jizo(elsewhere ,"Archive.Report.state()\n")
+  check("2  a copy in /var/lib/Jizo/elsewhere is refused, naming the corpus's two places"
+        ,"this session records the corpus faux_corpus, whose Jizo session is at" in said
+        and "var/lib/Jizo/faux_corpus" in said and "home/Jizo_archive-tool_data" in said ,said[-1500:])
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_session_local" ,__doc__ ,test))

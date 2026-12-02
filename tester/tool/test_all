@@ -16,6 +16,7 @@ The tests, in the order run:
   test_git_clecate   sorting the git projects, and git_project__clecate
   test_submodule_clecate
                      submodules clecated with their repositories, and restored
+  test_session_local a session kept on the machine's own disk, in /var/lib/Jizo/<corpus>
   test_held_project  projects whose commits the corpus holds, their working tree differing:
                      clecated when the corpus holds each differing file, and undone
   test_file_clecate  file__clecate and directory__clecate_empty
@@ -46,7 +47,7 @@ import os ,re ,subprocess ,sys
 import Test
 from pathlib import Path
 
-LIST__TEST = ["test_group" ,"test_class" ,"test_git_clecate" ,"test_submodule_clecate" ,"test_held_project" ,"test_file_clecate" ,"test_procedure" ,"test_restore"
+LIST__TEST = ["test_group" ,"test_class" ,"test_git_clecate" ,"test_submodule_clecate" ,"test_session_local" ,"test_held_project" ,"test_file_clecate" ,"test_procedure" ,"test_restore"
               ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report" ,"test_out"
               ,"test_retired_reduce" ,"test_retired_reduce_resume" ,"test_reduce_project"]
 

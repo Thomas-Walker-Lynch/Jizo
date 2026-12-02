@@ -26,6 +26,7 @@ system is.
 """
 
 import os
+from pathlib import Path
 from datetime import datetime
 
 import ArchiveFile
@@ -109,8 +110,8 @@ def state(db ,out=silent):
   heading(f"Jizo, the state of things at {now()}" ,out=out)
   heading("session" ,out=out)
   line("corpus" ,f"{corpus}" + ("  (a test session, on the faux devices)" if is__test(db) else "") ,out=out)
-  dirpa = Place.dirpa__Jizo_data(Place.dirpa__storage(corpus))
-  fpa__database = dirpa / "session.sqlite3"
+  # the database's own file: the session is on the corpus, or on the machine's own disk
+  fpa__database = Path(next(r[2] for r in db.rows("PRAGMA database_list") if r[1] == "main"))
   if fpa__database.exists():
     line("database" ,f"{Place.text__display(fpa__database)}, {size__text(fpa__database.stat().st_size)}" ,out=out)
   line("standard" ,db.value("SELECT version FROM Jizo__standard") ,out=out)
@@ -167,7 +168,7 @@ def state(db ,out=silent):
     st = os.statvfs(dirpa__above)
     line("at" ,f"{Place.text__display(dirpa__default)}, not made yet: it is made when an archive is first written"
          f" again; {size__text(st.f_bavail * st.f_frsize)} free there" ,out=out)
-  for dirpa__scratch in (dirpa__default ,dirpa / "scratch"):
+  for dirpa__scratch in (dirpa__default ,fpa__database.parent / "scratch"):
     if not dirpa__scratch.is_dir(): continue
     st = os.statvfs(dirpa__scratch)
     line("at" ,f"{Place.text__display(dirpa__scratch)}, {size__text(st.f_bavail * st.f_frsize)} free" ,out=out)
