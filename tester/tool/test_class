@@ -23,6 +23,12 @@ account.
      and leaves the classes of step 2
   6  a.txt changed, with its length kept, made again: a.txt alone is read,
      and its class is gone
+  7  a file put in a cache on the corpus, of d.txt's content, and the corpus
+     listed again: the length class of 6 holds it, but given exclude_corpus,
+     the temporary list ls_temporary makes, it does not, and the classes are
+     those of step 2
+  8  c.txt removed from the corpus, and the digest classes made again: it is
+     counted as gone since it was listed, with no error and no problem
 
 It checks the session database itself, not only what the shell prints.
 Each check prints PASS or FAIL; the exit status is 0 when every check
@@ -128,6 +134,24 @@ Archive.Variable.declare("list_class_sha256_changed" ,"equivalence_class" ,"the 
 make__class__sha256("list_class_length" ,"list_class_sha256_changed")
 """
 
+SHELL__CACHE = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Archive.Variable.declare("list_temporary_corpus" ,"path" ,"the caches, lock files and object files on the corpus")
+ls_temporary("/mnt/Jizo/faux_corpus" ,"list_temporary_corpus" ,exclude="list_special_corpus")
+Archive.Variable.declare("list_file-metadata-cache_corpus" ,"ls_l" ,"every file on the corpus, a cache's among them")
+ls("/mnt/Jizo/faux_corpus" ,"list_file-metadata-cache_corpus" ,exclude="list_special_corpus")
+Archive.Variable.declare("list_class_length-cache" ,"equivalence_class" ,"length classes, the cache's file among them")
+make__class__length("list_file-metadata-cache_corpus" ,"list_file-metadata_retired" ,"list_class_length-cache")
+Archive.Variable.declare("list_class_length-no-cache" ,"equivalence_class" ,"length classes, the cache left out")
+make__class__length("list_file-metadata-cache_corpus" ,"list_file-metadata_retired" ,"list_class_length-no-cache" ,exclude_corpus="list_temporary_corpus")
+"""
+
+SHELL__GONE = """\
+Shell.Scope.insert(-1 ,Archive.List)
+Archive.Variable.declare("list_class_sha256_gone" ,"equivalence_class" ,"the digest classes, made after c.txt was removed")
+make__class__sha256("list_class_length" ,"list_class_sha256_gone")
+"""
+
 
 def tally(said ,text):
   "the counts the shell's summaries give for text, in order"
@@ -198,6 +222,33 @@ def test():
   check("its class is gone; the other two remain"
         ,sorted(changed ,key=repr) == sorted([({"big.bin"} ,{"big-copy.bin"}) ,({"b.txt"} ,{"n\\xe4me.txt"})] ,key=repr)
         ,repr(changed))
+
+  print("7  a cache's file on the corpus, left out by exclude_corpus")
+  Test.file__write(home / "Thomas·developer" / ".cache" / "d-cached.txt" ,b"delta\n")
+  said = shell(SHELL__CACHE)
+  check("no error at the prompt" ,"error:" not in said and "Traceback" not in said ,said)
+  with_cache = classes("list_class_length-cache")
+  check("left in, the length class of 6 holds the cache's file"
+        ,any("d-cached.txt" in c[0] for c in with_cache) ,repr(with_cache))
+  check("left out, the classes are those of step 2, and one corpus file is counted left out"
+        ,classes("list_class_length-no-cache") == length
+        and tally(said ,"corpus files left out, under list_temporary_corpus") == [1]
+        ,repr(classes("list_class_length-no-cache")) + "\n" + said)
+
+  print("8  c.txt removed from the corpus, and the digest classes made again")
+  (home / "Thomas·developer" / "project" / "c.txt").unlink()
+  said = shell(SHELL__GONE)
+  check("no error at the prompt, and none logged" ,"error:" not in said and "Traceback" not in said
+        and not re.search(r"^  error " ,said ,re.M) ,said)
+  check("c.txt is counted gone since it was listed" ,tally(said ,"corpus files gone since they were listed") == [1] ,said)
+  connection = sqlite3.connect(data / "mnt" / "Jizo" / "faux_corpus" / "home" / "Jizo_archive-tool_data" / "session.sqlite3")
+  count__problem = connection.execute(
+    "SELECT COUNT(*) FROM Jizo__problem p JOIN Jizo__operation__output u ON u.operation = p.operation"
+    " JOIN Jizo__variable v ON v.id = u.variable WHERE v.name = 'list_class_sha256_gone'").fetchone()[0]
+  connection.close()
+  check("no problem is recorded for it" ,count__problem == 0 ,f"{count__problem} problems")
+  check("the classes of a.txt and b.txt, unchanged by c.txt, remain"
+        ,sorted(classes("list_class_sha256_gone") ,key=repr) == sorted(changed ,key=repr) ,repr(classes("list_class_sha256_gone")))
 
   print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
   return 0 if count["FAIL"] == 0 else 1

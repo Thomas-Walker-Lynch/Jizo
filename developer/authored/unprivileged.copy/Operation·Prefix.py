@@ -24,7 +24,9 @@ The candidates are found by name and length from the metadata ls recorded;
 then the retired file's digest is read, and the digest of as many bytes of
 the start of each candidate, and kept in Jizo__sha256_prefix, so each is
 read once: an interruption keeps those read, and resuming reads only those
-left. A file that cannot be read is recorded as a problem of the operation.
+left. A file that cannot be read is recorded as a problem of the operation,
+but for a corpus file gone since it was listed, which is counted: the
+corpus is in use, and its files come and go.
 The classes are made in one transaction, at the end.
 
 file__clecate takes these classes as it takes make__class__sha256's: a
@@ -180,7 +182,10 @@ def run(db ,id ,out=silent):
           try:
             value ,is__read = prefix__current(db ,node__a ,Place.fpa__node(name__a ,path__a) ,length)
           except (Digest.DigestError ,OSError) as error:
-            problem(storage__a ,name__a ,path__a ,error)
+            if Digest.is__gone(error):
+              log.tally("corpus files gone since they were listed")
+            else:
+              problem(storage__a ,name__a ,path__a ,error)
             continue
           log.tally("corpus starts read" if is__read else "corpus starts kept from before")
           if value == digest: list__representative.append(node__a)

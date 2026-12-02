@@ -38,10 +38,17 @@ Usage: test_retired_reduce_resume run
   run                  run the test
 """
 
-import os ,signal ,subprocess ,sys ,time
+import os ,re ,signal ,subprocess ,sys ,time
 import Test
 
 CALL = 'Archive.Procedure.retired__reduce("faux_corpus" ,"faux_retired"{})\n'
+
+def is__stopped_at(said ,text):
+  "whether the step said it stopped, interrupted, at the line it last ran, and that line starts with text"
+  match = re.search(r"the look step stopped at its line \d+: interrupted" ,said)
+  if match is None: return False
+  list__run = re.findall(r"^procedure> (.*)$" ,said[:match.start()] ,re.M)
+  return bool(list__run) and list__run[-1].startswith(text)
 SECOND__WAIT = 120
 
 
@@ -101,7 +108,8 @@ def test():
 
   said ,is__sent = shell__interrupted(CALL.format(" ,preview=True") ,"make__class__sha256")
   check("1  interrupted: the look step stops at the make__class__sha256 line, the operation left running"
-        ,is__sent and "the look step stopped at its line 39: interrupted" in said and running__count() > 0
+        ,is__sent and is__stopped_at(said ,'make__class__sha256("list_class_length" ,"list_class_sha256")')
+        and running__count() > 0
         and Test.snapshot(retired) == before ,said[-1500:])
 
   said = Test.shell(CALL.format(" ,preview=True"))
@@ -117,7 +125,10 @@ def test():
         ,"the look step was done before; its lists are used" in said and "procedure>" not in said ,said[-1500:])
 
   connection = Test.db()
-  connection.execute("UPDATE Jizo__procedure__line SET finished = NULL WHERE step = 'look' AND position IN (37 ,38)")
+  # the length and digest lines, found by their text, not their place among the lines
+  connection.execute("UPDATE Jizo__procedure__line SET finished = NULL WHERE step = 'look' AND (text LIKE ? OR text LIKE ?)"
+                     ,('make__class__length("list_file-metadata_corpus" ,"list_file-metadata_retired" ,%'
+                       ,'make__class__sha256("list_class_length" ,"list_class_sha256")%'))
   connection.commit()
   connection.close()
   said = Test.shell(CALL.format(" ,preview=True"))

@@ -17,6 +17,10 @@ class DigestError(Exception):
   pass
 
 
+def is__gone(error):
+  "whether error, as reading a file's digest raised it, says the file, or a directory above it, is no longer there"
+  return isinstance(error ,OSError) and error.errno in (errno.ENOENT ,errno.ENOTDIR)
+
 def sha256__of(fpa):
   """
   Read the regular file at fpa (bytes). Returns (digest ,length ,modified):

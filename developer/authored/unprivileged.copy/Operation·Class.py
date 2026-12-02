@@ -11,16 +11,20 @@ asked for them: every empty file has the same length and the same digest,
 and what an empty file means is in its name or its place, which a class
 does not show.
 
-make__class__length(corpus ,retired ,name [,empty]) appends to the
+make__class__length(corpus ,retired ,name [,empty] [,exclude_corpus]) appends to the
 variable name a class for each length, other than 0, at which both the file
 metadata list corpus and the file metadata list retired have files; with
 empty, length 0 makes a class too, of the empty files, every one of which
 has the same content as every other. A length the
 corpus has no file of makes no class: no retired file of it can be in
-the corpus. It reads the metadata ls recorded and no file, so it is
-quick, and is done in one transaction: an interruption leaves nothing
-appended, and resuming it does the whole of it again. A node in both lists
-is counted in the corpus's part alone.
+the corpus. exclude_corpus is a variable's name, or a list of names, whose
+nodes, and those under them, are left out of the corpus's files, such as
+the corpus's trash and caches: a file in one is no representative, and a
+cache churns, so its files would be read only to be taken out after. It
+reads the metadata ls recorded and no file, so it is quick, and is done in
+one transaction: an interruption leaves nothing appended, and resuming it
+does the whole of it again. A node in both lists is counted in the
+corpus's part alone.
 
 make__class__sha256(classes ,name) splits each class of the variable
 classes, as make__class__length makes, by the SHA-256 digest of its files'
@@ -33,7 +37,10 @@ file has not changed since it was read, and kept, committed in batches; an
 interruption keeps the digests read so far, and resuming reads only those
 left. Then the classes are made, in one transaction. A file that cannot be
 read, or has vanished, is recorded as a problem of the operation and left
-out. The classes come largest first, as space is what is short.
+out, but for a corpus file gone since it was listed: the corpus is in use,
+its files come and go, and one gone is no representative, so it is
+counted, not reported. The classes come largest first, as space is what is
+short.
 
 make__class__exclude(classes ,exclude ,name) appends to the variable name
 each member of the variable classes with the nodes of exclude taken out:
@@ -56,6 +63,7 @@ from Log import Log ,silent
 
 FUNCTION__LENGTH = "make__class__length"
 FUNCTION__SHA256 = "make__class__sha256"
+TAG__CORPUS_GONE = "corpus files gone since they were listed"
 FUNCTION__EXCLUDE = "make__class__exclude"
 
 
@@ -66,32 +74,68 @@ def count__text(count ,noun):
 # --------------------------------------------------------------------------------
 # make__class__length
 
-def length__make(db ,name__corpus ,name__retired ,name ,empty=False ,out=silent):
+def list__of(value):
+  return [] if value is None else ([value] if isinstance(value ,str) else list(value))
+
+def length__make(db ,name__corpus ,name__retired ,name ,empty=False ,exclude_corpus=None ,out=silent):
   id__variable = Variable.id__of(db ,name)
-  for each in (name__corpus ,name__retired):
+  list__exclude_corpus = list__of(exclude_corpus)
+  for each in [name__corpus ,name__retired] + list__exclude_corpus:
     Variable.input__check(db ,each)
+  # the arguments: the three, 'empty' when asked, then 'corpus' and the corpus's exclusions
   db.begin()
-  id = Operation.start(db ,FUNCTION__LENGTH ,id__variable ,[name__corpus ,name__retired ,name] + (["empty"] if empty else []))
+  id = Operation.start(db ,FUNCTION__LENGTH ,id__variable ,[name__corpus ,name__retired ,name] + (["empty"] if empty else [])
+                       + (["corpus"] + list__exclude_corpus if list__exclude_corpus else []))
   db.commit()
   length__run(db ,id ,out=out)
 
-def by_length(db ,id__input ,is__empty=False):
-  "length -> the nodes of the variable of that length, other than 0 unless is__empty, in storage and path order"
+def excluded__of(db ,list__name):
+  "storage -> the set of paths of the nodes of the variables named"
   found = {}
-  for r in db.rows(f"SELECT DISTINCT v.node ,m.length FROM ({Variable.SQL__VALUE}) v"
+  for each in list__name:
+    for r in db.execute(f"SELECT n.storage ,n.path FROM ({Variable.SQL__VALUE}) v JOIN Jizo__node n ON n.id = v.node"
+                        ,(Variable.input__check(db ,each),)):
+      found.setdefault(r["storage"] ,set()).add(bytes(r["path"]))
+  return found
+
+def is__under(excluded ,storage ,path):
+  "whether path, on storage, is a path of excluded or lies under one"
+  set__path = excluded.get(storage)
+  while set__path:
+    if path in set__path: return True
+    if b"/" not in path: return False
+    path = path.rpartition(b"/")[0]
+  return False
+
+def by_length(db ,id__input ,is__empty=False ,excluded=None):
+  """
+  (length -> the nodes of the variable of that length, other than 0 unless
+  is__empty, in storage and path order ,the count of nodes left out, being
+  under a path of excluded, a dictionary as excluded__of makes)
+  """
+  found = {}
+  count__excluded = 0
+  for r in db.rows(f"SELECT DISTINCT v.node ,m.length ,n.storage ,n.path FROM ({Variable.SQL__VALUE}) v"
                    " JOIN Jizo__node n ON n.id = v.node JOIN Jizo__file_metadata m ON m.node = v.node"
                    f" WHERE m.length {'>=' if is__empty else '>'} 0 ORDER BY n.storage ,n.path" ,(id__input,)):
+    if excluded and is__under(excluded ,r["storage"] ,bytes(r["path"])):
+      count__excluded += 1
+      continue
     found.setdefault(r["length"] ,[]).append(r["node"])
-  return found
+  return found ,count__excluded
 
 def length__run(db ,id ,out=silent):
   name__corpus ,name__retired ,name ,*rest = Operation.list__argument(db ,id)
-  is__empty = rest == ["empty"]
+  i = rest.index("corpus") if "corpus" in rest else len(rest)
+  is__empty = "empty" in rest[:i]
+  list__exclude_corpus = rest[i + 1:]
   id__variable = Variable.id__of(db ,name)
   log = Log(f"{FUNCTION__LENGTH}  corpus {name__corpus}  retired {name__retired}  into {name}"
-            + ("  (empty files too)" if is__empty else "") ,out=out)
-  corpus = by_length(db ,Variable.input__check(db ,name__corpus) ,is__empty)
-  retired = by_length(db ,Variable.input__check(db ,name__retired) ,is__empty)
+            + ("  (empty files too)" if is__empty else "")
+            + (f"  excluding from the corpus {', '.join(list__exclude_corpus)}" if list__exclude_corpus else "") ,out=out)
+  corpus ,count__excluded = by_length(db ,Variable.input__check(db ,name__corpus) ,is__empty
+                                      ,excluded__of(db ,list__exclude_corpus))
+  retired ,_ = by_length(db ,Variable.input__check(db ,name__retired) ,is__empty)
   db.begin()
   try:
     db.execute("DELETE FROM Jizo__element WHERE operation = ?" ,(id,))
@@ -117,8 +161,9 @@ def length__run(db ,id ,out=silent):
     db.rollback()
     raise
   log.summary([
-    (sum(len(v) for v in retired.values()) ,f"retired files{'' if is__empty else ', not empty,'} in {name__retired}")
-    ,(count["class"] ,f"lengths both have: classes appended to {name}")
+    (sum(len(v) for v in retired.values()) ,f"retired files{'' if is__empty else ', not empty,'} in {name__retired}")]
+    + ([(count__excluded ,f"corpus files left out, under {', '.join(list__exclude_corpus)}")] if list__exclude_corpus else [])
+    + [(count["class"] ,f"lengths both have: classes appended to {name}")
     ,(count["retired"] ,"retired files in them")
     ,(count["corpus"] ,"corpus files in them")
   ])
@@ -155,6 +200,7 @@ def sha256__run(db ,id ,out=silent):
       if len(list__part) != 2:
         raise Operation.OperationError(f"{name__classes} holds a member that is not a class of two parts, as"
                                        f" {FUNCTION__LENGTH} makes")
+      set__corpus = set(list__part[0])
       for node in list__part[0] + list__part[1]:
         if node in digest: continue
         r = row(node)
@@ -165,10 +211,13 @@ def sha256__run(db ,id ,out=silent):
         try:
           digest[node] ,is__read = Digest.digest__current(db ,node ,fpa)
         except (Digest.DigestError ,OSError) as error:
+          digest[node] = None
+          if node in set__corpus and Digest.is__gone(error):
+            log.tally(TAG__CORPUS_GONE)
+            continue
           why = error.strerror if isinstance(error ,OSError) and error.strerror else str(error)
           Operation.problem__record(db ,id ,r["storage"] ,r["path"] ,f"its digest cannot be read: {why}")
           log.error(Place.path__display(r["name"] ,r["path"]) ,why)
-          digest[node] = None
           continue
         if is__read:
           log.tally("files read")

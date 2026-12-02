@@ -79,9 +79,9 @@ def ls_git_difference(projects ,exclude ,held ,files):
   _held.ls__make(Session.db__required() ,projects ,exclude ,held ,files ,out=_out)
 
 @_reported
-def make__class__length(corpus ,retired ,name ,empty=False):
-  """Append to the variable name a class for each length, but 0, both file metadata lists have files of: the corpus's files of it, then the retired archive's; empty=True makes a class of the empty files too."""
-  _class.length__make(Session.db__required() ,corpus ,retired ,name ,empty ,out=_out)
+def make__class__length(corpus ,retired ,name ,empty=False ,exclude_corpus=None):
+  """Append to the variable name a class for each length, but 0, both file metadata lists have files of: the corpus's files of it, then the retired archive's; empty=True makes a class of the empty files too; the nodes of exclude_corpus, a variable's name or a list of them, such as the corpus's trash and caches, and what lies under them, are left out of the corpus's files."""
+  _class.length__make(Session.db__required() ,corpus ,retired ,name ,empty ,exclude_corpus ,out=_out)
 
 @_reported
 def make__class__sha256(classes ,name):

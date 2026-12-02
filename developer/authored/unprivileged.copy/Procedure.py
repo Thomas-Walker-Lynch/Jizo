@@ -71,10 +71,12 @@ make__list__group("list_group_retired" ,["git" ,"git-bare" ,"hg" ,"makefile"] ,"
 declare("list_file-metadata_corpus" ,"ls_l" ,"every file on the corpus, but its special files")
 ls("/mnt/Jizo/{corpus}" ,"list_file-metadata_corpus" ,exclude="list_special_corpus")
 ls_temporary("/mnt/Jizo/{corpus}" ,"list_ephemeral_corpus" ,exclude="list_special_corpus")
+declare("list_temporary_corpus" ,"path" ,"the caches, lock files and object files on the corpus: their files come and go, and none is a representative")
+ls_temporary("/mnt/Jizo/{corpus}" ,"list_temporary_corpus" ,exclude="list_special_corpus")
 declare("list_file-metadata_retired" ,"ls_l" ,"every file on the retired archive outside the groups, but its special files")
 ls("/mnt/Jizo/{retired}" ,"list_file-metadata_retired" ,exclude="list_special_retired")
 declare("list_class_length" ,"equivalence_class" ,"corpus and retired files of each length they share, empty files among them")
-make__class__length("list_file-metadata_corpus" ,"list_file-metadata_retired" ,"list_class_length" ,empty=True)
+make__class__length("list_file-metadata_corpus" ,"list_file-metadata_retired" ,"list_class_length" ,empty=True ,exclude_corpus="list_temporary_corpus")
 declare("list_class_sha256" ,"equivalence_class" ,"corpus and retired files of each content they share")
 make__class__sha256("list_class_length" ,"list_class_sha256")
 declare("list_class_sha256_represented" ,"equivalence_class" ,"the digest classes, the corpus's trash taken out")
@@ -94,7 +96,7 @@ archive__thin("list_archive_retired" ,"list_class_archive_expansion" ,"list_arch
 declare("list_expansion_clecated" ,"path" ,"the files of expansions in part clecated, each with the archive's member")
 file__clecate("list_class_expansion_partial" ,"list_expansion_clecated" ,preview=True)
 declare("list_class_length_member" ,"equivalence_class" ,"corpus files and archive members of each length they share")
-make__class__length("list_file-metadata_corpus" ,"list_file-metadata_member" ,"list_class_length_member" ,empty=True)
+make__class__length("list_file-metadata_corpus" ,"list_file-metadata_member" ,"list_class_length_member" ,empty=True ,exclude_corpus="list_temporary_corpus")
 declare("list_class_sha256_member" ,"equivalence_class" ,"corpus files and archive members of each content they share")
 make__class__sha256("list_class_length_member" ,"list_class_sha256_member")
 declare("list_class_sha256_member_represented" ,"equivalence_class" ,"the same, the corpus's trash taken out")
@@ -209,10 +211,17 @@ PATTERN__CALL = re.compile(r"([A-Za-z_][\w.]*)\(")
 PATTERN__DECLARE = re.compile(r'declare\("([^"]+)"')
 
 def is__argument_of(db ,id ,line):
-  "whether every argument the operation id recorded is in the line, as a quoted string"
+  """
+  Whether every argument the operation id recorded is in the line: as a
+  quoted string, or, for a word an operation records to mark a keyword
+  argument, such as 'empty' for empty=True or 'corpus' before the names of
+  exclude_corpus, as the end of a keyword's name.
+  """
   for r in db.rows("SELECT value FROM Jizo__operation__argument WHERE operation = ?" ,(id,)):
     value = bytes(r["value"]).decode("utf-8" ,"surrogateescape")
-    if f'"{value}"' not in line and repr(value) not in line: return False
+    if f'"{value}"' in line or repr(value) in line: continue
+    if re.fullmatch(r"\w+" ,value) and re.search(rf"\b\w*{re.escape(value)}=" ,line): continue
+    return False
   return True
 
 def is__committed(db ,retired ,suffix ,step ,line):
