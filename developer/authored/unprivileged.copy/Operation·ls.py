@@ -149,4 +149,4 @@ def run(db ,id ,out=silent):
   except BaseException:
     db.commit()
     raise
-  log.summary([(Variable.count_of__member(db ,id__variable) ,f"members in {name}")])
+  log.summary([(count["appended"] ,f"members appended to {name}" + (" since it was resumed" if set__done else ""))])

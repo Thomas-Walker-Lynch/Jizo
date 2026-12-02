@@ -55,8 +55,8 @@ def _reduction__run(name ,corpus ,retired ,suffix ,preview):
   step__look ,step__clecate = f"{name}:look" ,f"{name}:clecate"
   lines__look = _Procedure.text__of(list__line_look ,corpus ,retired ,suffix)
   lines__clecate = _Procedure.text__of(list__line_clecate ,corpus ,retired ,suffix)
-  state__look = _Procedure.step__state(db ,retired ,suffix ,step__look ,len(lines__look))
-  state__clecate = _Procedure.step__state(db ,retired ,suffix ,step__clecate ,len(lines__clecate))
+  state__look = _Procedure.step__state(db ,retired ,suffix ,step__look ,lines__look)
+  state__clecate = _Procedure.step__state(db ,retired ,suffix ,step__clecate ,lines__clecate)
   how = f"Archive.Reduce.{name}({corpus!r} ,{retired!r}" + (f" ,suffix={suffix!r}" if suffix else "")
 
   if state__clecate == "done":

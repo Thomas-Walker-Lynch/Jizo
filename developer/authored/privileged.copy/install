@@ -48,9 +48,9 @@ directory, the number of files in the checkout and in the installation, and
 the session database standard of each, from Database.py, as Jizo refuses a
 session of another standard. It installs from the checkout's consumer
 directory, which build and promote fill from developer/authored, so it
-warns when the two differ: a change not yet built is not installed. Each file is reported as Added, Updated, when
-its content, owner or mode differed, or Removed, when the checkout no longer
-has it. An unchanged file is not written. Nothing is installed for a test,
+warns when the two differ: a change not yet built is not installed. Each
+file is reported as Added, Updated, when its content, owner or mode
+differed, or Removed, when the checkout no longer has it. An unchanged file is not written. Nothing is installed for a test,
 which mounts under the tester's own account.
 
 Usage: install <command> [from <consumer dirp>]
@@ -62,8 +62,9 @@ Usage: install <command> [from <consumer dirp>]
   from <consumer dirp>  the checkout's consumer directory to install from; by default
                         the one this command is in, and needed when it is the installed one
 
-Examples, in a root shell, the first time from the checkout's root, then
-from anywhere:
+Examples, in a root shell. The first install runs the checkout's install,
+as there is no other; so does a preview of what a new install would do.
+An audit of what is installed runs root's own, installed, copy:
   consumer/privileged/install diff | less
   consumer/privileged/install run
   /usr/local/lib/Jizo/privileged/install diff from <checkout>/consumer
@@ -129,7 +130,8 @@ def dirpa__consumer(dirpa__from):
   "the consumer directory to install from"
   if dirpa__from is None:
     if DIRPA__HERE.parent == DIRPA__INSTALL:
-      raise Refused("this is the installed install: give the checkout's consumer directory, with from <consumer dirp>")
+      raise Refused("this is the installed install, which cannot know the checkout: give its consumer directory,"
+                    " with from <consumer dirp>, such as 'from .' when in it")
     dirpa__from = DIRPA__HERE.parent
   dirpa = Path(os.path.realpath(dirpa__from))
   if dirpa == DIRPA__INSTALL or DIRPA__INSTALL in dirpa.parents:

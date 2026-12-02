@@ -269,21 +269,23 @@ CREATE TABLE Jizo__clecate__archive_member(
 ) WITHOUT ROWID;
 
 -- Each line of a procedure's step started: the retired archive, the suffix its
--- variables were named with, the step, 'look' or 'clecate', and the line's
--- place in it, with its text; the last operation's id when it started, and
--- when it finished, NULL until then. A step interrupted is carried on from
--- the line it stopped at, and a line started whose work was committed is
--- found finished, not run again
+-- variables were named with, the step, such as 'look', 'clecate' or a
+-- reduction's, and the line's text, which names it; where it stood in the step
+-- when last run; the last operation's id when it started, and when it
+-- finished, NULL until then. A step interrupted is carried on from the line it
+-- stopped at, and a line started whose work was committed is found finished,
+-- not run again. A line is named by its text, not its place, so a line put in
+-- among those a session has run takes nothing of theirs
 CREATE TABLE Jizo__procedure__line(
   retired TEXT NOT NULL
   ,suffix TEXT NOT NULL
   ,step TEXT NOT NULL
-  ,position INTEGER NOT NULL
   ,text TEXT NOT NULL
+  ,position INTEGER NOT NULL
   ,operation__before INTEGER NOT NULL
   ,started TEXT NOT NULL
   ,finished TEXT
-  ,PRIMARY KEY(retired ,suffix ,step ,position)
+  ,PRIMARY KEY(retired ,suffix ,step ,text)
 ) WITHOUT ROWID;
 
 -- Each clecate undone: the restoring operation, and the clecating one and

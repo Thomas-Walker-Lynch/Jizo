@@ -144,6 +144,10 @@
       </RT·code>
 
       <p>
+        Eagle's session has since moved to the machine's own disk (see Design: where the Archive session is kept), and is started with <RT·code>Jizo /var/lib/Jizo/Eagle FI Archive FI Temporary</RT·code>.
+      </p>
+
+      <p>
         <RT·code>session_Archive make</RT·code> is once per corpus; after it, the line it prints starts Jizo on the session. Then at the prompt, look:
       </p>
 
@@ -647,7 +651,7 @@
       </p>
 
       <RT·code>
-        Jizo /mnt/Jizo/Eagle/home/Jizo_archive-tool_data FI Archive FI Temporary
+        Jizo /var/lib/Jizo/Eagle FI Archive FI Temporary
       </RT·code>
 
       <RT·code>
@@ -751,6 +755,7 @@
                                scratchpad; standalone, as the run on a real drive is
         test_reduce_project    Archive.Reduce.clecate_represented_project, alone and as a line of
                                retired__reduce; a holder in a cache is no representative
+        test_session_local     a session kept on the machine's own disk, in /var/lib/Jizo/&lt;corpus&gt;
         test_held_project      Archive.Reduce.clecate_held_project: projects whose commits the corpus
                                holds, their working tree differing, clecated when the corpus holds
                                each differing file; one record undone undoes the project; problem_count
@@ -781,11 +786,15 @@
       <h1>Design: where the Archive session is kept</h1>
 
       <p>
-        An Archive session is <RT·code>&lt;storage root&gt;/home/Jizo_archive-tool_data</RT·code> on the corpus, with <RT·code>about_this-directory.txt</RT·code> beside the database saying what the directory is. On an Account-Tree storage <RT·code>home</RT·code> is the btrfs subvolume holding the account homes, which the database describes; a rollback of the subvolume then rolls the database back with them. The directory's long name keeps it from aliasing an account's home.
+        An Archive session is made at <RT·code>&lt;storage root&gt;/home/Jizo_archive-tool_data</RT·code> on the corpus, with <RT·code>about_this-directory.txt</RT·code> beside the database saying what the directory is. On an Account-Tree storage <RT·code>home</RT·code> is the btrfs subvolume holding the account homes, which the database describes; a rollback of the subvolume then rolls the database back with them. The directory's long name keeps it from aliasing an account's home.
       </p>
 
       <p>
-        The module's init checks that the session is at the data directory of the corpus it records, so a session copied elsewhere is not mistaken for the corpus's. <RT·code>ls_Jizo_special</RT·code> lists that directory on any storage, to be left out of a listing: on the corpus the database changes while it is listed, and a copy of it on an old archive is not archive data.
+        A session can be kept on the machine's own disk instead, in <RT·code>/var/lib/Jizo/&lt;corpus name&gt;</RT·code>, where <RT·code>/var/lib</RT·code> holds the lasting data of the machine's programs. A large drive's session grows to gigabytes, and each pass's program backs it up beside itself, so on the corpus it takes the corpus's room; on the machine's disk it does not, at the cost of the rollback above. <RT·code>pass_45</RT·code> moved the Eagle session there, to <RT·code>/var/lib/Jizo/Eagle</RT·code>. Not <RT·code>/var/tmp</RT·code>: on a systemd system, <RT·code>systemd-tmpfiles</RT·code> takes away files there not used for 30 days.
+      </p>
+
+      <p>
+        The module's init checks that the session is in one of the two places of the corpus it records, so a session copied elsewhere is not mistaken for the corpus's. <RT·code>ls_Jizo_special</RT·code> lists that directory on any storage, to be left out of a listing: on the corpus the database changes while it is listed, and a copy of it on an old archive is not archive data.
       </p>
 
       <h1>Design: the Archive module's tables</h1>

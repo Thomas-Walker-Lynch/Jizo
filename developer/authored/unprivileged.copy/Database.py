@@ -20,7 +20,7 @@ from pathlib import Path
 
 import Place
 
-STANDARD = "13"
+STANDARD = "14"
 COMMIT__SECOND = 2
 FPA__SCHEMA = Path(__file__).resolve().parent / "Database·schema.sql"
 

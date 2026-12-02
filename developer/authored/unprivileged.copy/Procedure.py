@@ -184,57 +184,64 @@ directory__clecate_empty(["list_archive_expansion_clecated" ,"list_expansion_cle
 
 
 def list__done(db ,retired ,suffix ,step):
-  "the places of the lines of the step finished, as a set"
-  return {r[0] for r in db.rows("SELECT position FROM Jizo__procedure__line WHERE retired = ? AND suffix = ? AND step = ?"
+  "the texts of the lines of the step finished, as a set"
+  return {r[0] for r in db.rows("SELECT text FROM Jizo__procedure__line WHERE retired = ? AND suffix = ? AND step = ?"
                                 " AND finished IS NOT NULL" ,(retired ,suffix ,step))}
 
 def line__start(db ,retired ,suffix ,step ,position ,text):
-  "record the line at position of the step started, with the last operation's id"
+  "record the line text of the step started, with the last operation's id, and where it stands in the step now"
   db.begin()
-  db.execute("INSERT OR REPLACE INTO Jizo__procedure__line(retired ,suffix ,step ,position ,text ,operation__before ,started"
+  db.execute("INSERT OR REPLACE INTO Jizo__procedure__line(retired ,suffix ,step ,text ,position ,operation__before ,started"
              " ,finished) VALUES(? ,? ,? ,? ,? ,(SELECT coalesce(max(id) ,0) FROM Jizo__operation) ,? ,NULL)"
-             ,(retired ,suffix ,step ,position ,text ,now()))
+             ,(retired ,suffix ,step ,text ,position ,now()))
   db.commit()
 
 def line__done(db ,retired ,suffix ,step ,position ,text):
-  "record the line at position of the step finished"
+  "record the line text of the step finished"
   db.begin()
-  db.execute("INSERT INTO Jizo__procedure__line(retired ,suffix ,step ,position ,text ,operation__before ,started ,finished)"
+  db.execute("INSERT INTO Jizo__procedure__line(retired ,suffix ,step ,text ,position ,operation__before ,started ,finished)"
              " VALUES(? ,? ,? ,? ,? ,(SELECT coalesce(max(id) ,0) FROM Jizo__operation) ,? ,?)"
-             " ON CONFLICT(retired ,suffix ,step ,position) DO UPDATE SET finished = excluded.finished"
-             ,(retired ,suffix ,step ,position ,text ,now() ,now()))
+             " ON CONFLICT(retired ,suffix ,step ,text) DO UPDATE SET finished = excluded.finished ,position = excluded.position"
+             ,(retired ,suffix ,step ,text ,position ,now() ,now()))
   db.commit()
 
 PATTERN__CALL = re.compile(r"([A-Za-z_][\w.]*)\(")
 PATTERN__DECLARE = re.compile(r'declare\("([^"]+)"')
 
-def is__committed(db ,retired ,suffix ,step ,position ,line):
+def is__argument_of(db ,id ,line):
+  "whether every argument the operation id recorded is in the line, as a quoted string"
+  for r in db.rows("SELECT value FROM Jizo__operation__argument WHERE operation = ?" ,(id,)):
+    value = bytes(r["value"]).decode("utf-8" ,"surrogateescape")
+    if f'"{value}"' not in line and repr(value) not in line: return False
+  return True
+
+def is__committed(db ,retired ,suffix ,step ,line):
   """
-  True when the line at position was started before, and its work was
-  committed before it could be recorded finished: a declare whose variable
-  is declared, or an operation of the line's function, started after the line
-  was, complete.
+  True when the line was started before, and its work was committed before
+  it could be recorded finished: a declare whose variable is declared, or an
+  operation of the line's function, with the line's arguments, started
+  after the line was, complete.
   """
   row = db.row("SELECT operation__before FROM Jizo__procedure__line WHERE retired = ? AND suffix = ? AND step = ?"
-               " AND position = ?" ,(retired ,suffix ,step ,position))
+               " AND text = ?" ,(retired ,suffix ,step ,line))
   if row is None: return False
   match = PATTERN__DECLARE.match(line)
   if match:
     return db.value("SELECT 1 FROM Jizo__variable WHERE name = ?" ,(match.group(1),)) is not None
   match = PATTERN__CALL.match(line)
   if match is None: return False
-  return db.value("SELECT 1 FROM Jizo__operation WHERE id > ? AND function = ? AND state = 'complete'"
-                  ,(row[0] ,match.group(1))) is not None
+  return any(is__argument_of(db ,r["id"] ,line) for r in db.rows(
+    "SELECT id FROM Jizo__operation WHERE id > ? AND function = ? AND state = 'complete'" ,(row[0] ,match.group(1))))
 
-def step__state(db ,retired ,suffix ,step ,count__line):
-  "'none', 'part' or 'done': how much of the step, count__line lines, is finished"
-  count = len(list__done(db ,retired ,suffix ,step))
-  return "none" if count == 0 else "done" if count >= count__line else "part"
+def step__state(db ,retired ,suffix ,step ,list__line):
+  "'none', 'part' or 'done': how much of the step, its lines list__line, is finished"
+  count = len(list__done(db ,retired ,suffix ,step) & set(list__line))
+  return "none" if count == 0 else "done" if count >= len(list__line) else "part"
 
-def operation__before(db ,retired ,suffix ,step ,position):
-  "the last operation's id when the line at position was started, None when it has not been"
+def operation__before(db ,retired ,suffix ,step ,text):
+  "the last operation's id when the line text was started, None when it has not been"
   return db.value("SELECT operation__before FROM Jizo__procedure__line WHERE retired = ? AND suffix = ? AND step = ?"
-                  " AND position = ?" ,(retired ,suffix ,step ,position))
+                  " AND text = ?" ,(retired ,suffix ,step ,text))
 
 def list__running__since(db ,id__before):
   "(id ,function) of each operation left running that was started after the operation id__before, in order"
@@ -248,19 +255,21 @@ def is__reduction_line(line):
 def step__run(db ,retired ,suffix ,step ,list__line ,namespace ,out=silent):
   """
   Run the lines of the step, as if typed at the prompt, each written through
-  out first, passing over those finished before. The functions of namespace
-  raise their errors, so the step stops at the first. Each line is recorded
-  started, with the last operation's id, before it runs, so an operation
-  started after that is the line's. One left running is carried on, and the
-  line is then finished; an operation left running by anything else is no
-  business of the step's. A line started whose work was committed, the
-  interrupt landing before the line was recorded finished, is found finished
-  and not run again. A line that calls a reduction is run again instead: the
-  reduction carries its own steps on. A line is recorded finished once it
-  has run and no operation of its is left running. Returns True when every
-  line is finished; when it stops, says where, and how to carry it on.
+  out first, passing over those finished before. A line's progress is kept by
+  its text, not by its place, so a line put in among those a session has run
+  takes nothing of theirs. The functions of namespace raise their errors, so
+  the step stops at the first. Each line is recorded started, with the last
+  operation's id, before it runs, so an operation started after that is the
+  line's. One left running is carried on, and the line is then finished; an
+  operation left running by anything else is no business of the step's. A
+  line started whose work was committed, the interrupt landing before the
+  line was recorded finished, is found finished and not run again. A line
+  that calls a reduction is run again instead: the reduction carries its own
+  steps on. A line is recorded finished once it has run and no operation of
+  its is left running. Returns True when every line is finished; when it
+  stops, says where, and how to carry it on.
   """
-  set__done = list__done(db ,retired ,suffix ,step)
+  set__done = list__done(db ,retired ,suffix ,step) & set(list__line)
   if set__done:
     out(f"procedure: {len(set__done)} of the {len(list__line)} lines of the {step} step finished before; passed over")
 
@@ -270,9 +279,9 @@ def step__run(db ,retired ,suffix ,step ,list__line ,namespace ,out=silent):
     return False
 
   for position ,line in enumerate(list__line):
-    if position in set__done: continue
+    if line in set__done: continue
     is__reduction = is__reduction_line(line)
-    id__before = operation__before(db ,retired ,suffix ,step ,position)
+    id__before = operation__before(db ,retired ,suffix ,step ,line)
     if id__before is not None and not is__reduction:
       list__running = list__running__since(db ,id__before)
       if list__running:
@@ -287,14 +296,14 @@ def step__run(db ,retired ,suffix ,step ,list__line ,namespace ,out=silent):
         if list__running__since(db ,id__before): return stop(position ,"interrupted")
         line__done(db ,retired ,suffix ,step ,position ,line)
         continue
-      if is__committed(db ,retired ,suffix ,step ,position ,line):
+      if is__committed(db ,retired ,suffix ,step ,line):
         out(f"procedure: line {position + 1} was done before it could be recorded; recorded now")
         line__done(db ,retired ,suffix ,step ,position ,line)
         continue
     out(f"procedure> {line}")
     try:
       line__start(db ,retired ,suffix ,step ,position ,line)
-      id__before = operation__before(db ,retired ,suffix ,step ,position)
+      id__before = operation__before(db ,retired ,suffix ,step ,line)
       exec(line ,namespace)
     except KeyboardInterrupt:
       return stop(position ,"interrupted")

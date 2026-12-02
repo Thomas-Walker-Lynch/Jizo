@@ -76,7 +76,7 @@ def _step(step ,corpus ,retired ,suffix ,scratchpad ,drop__distribution=()):
                               ,_lines(step ,corpus ,retired ,suffix ,scratchpad) ,_namespace(drop__distribution) ,out=_out)
 
 def _state(step ,corpus ,retired ,suffix):
-  return _Procedure.step__state(Session.db__required() ,retired ,suffix ,step ,len(_lines(step ,corpus ,retired ,suffix)))
+  return _Procedure.step__state(Session.db__required() ,retired ,suffix ,step ,_lines(step ,corpus ,retired ,suffix))
 
 @_reported
 def look(corpus ,retired ,suffix="" ,scratchpad=None):

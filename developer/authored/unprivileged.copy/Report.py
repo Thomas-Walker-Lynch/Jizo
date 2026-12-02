@@ -123,7 +123,8 @@ def state(db ,out=silent):
 
   heading("variables" ,out=out)
   count__declared = db.value("SELECT COUNT(*) FROM Jizo__variable")
-  count__holding = db.value("SELECT COUNT(DISTINCT variable) FROM Jizo__element")
+  # one lookup by the key for each variable: a count of the distinct variables would read every element
+  count__holding = db.value("SELECT COUNT(*) FROM Jizo__variable v WHERE EXISTS(SELECT 1 FROM Jizo__element e WHERE e.variable = v.id)")
   line("declared" ,f"{count__declared}, {count__holding} of them holding members; Archive.Variable.print() lists them" ,out=out)
 
   heading("operations" ,out=out)
@@ -185,9 +186,9 @@ def state(db ,out=silent):
 def operation__summary(db ,id ,list__clecate__all):
   "what the operation did: members appended to each output, problems met, clecates made, restores made"
   part = []
-  for r in db.rows("SELECT v.name ,(SELECT COUNT(DISTINCT e.member) FROM Jizo__element e WHERE e.operation = u.operation"
-                   " AND e.variable = u.variable) AS n FROM Jizo__operation__output u JOIN Jizo__variable v ON v.id = u.variable"
-                   " WHERE u.operation = ? ORDER BY u.position" ,(id,)):
+  for r in db.rows("SELECT v.name ,(SELECT COUNT(*) FROM Jizo__element e WHERE e.operation = u.operation"
+                   " AND e.variable = u.variable AND e.position = 0) AS n FROM Jizo__operation__output u"
+                   " JOIN Jizo__variable v ON v.id = u.variable WHERE u.operation = ? ORDER BY u.position" ,(id,)):
     part.append(f"{r['name']} +{r['n']}")
   count__problem = db.value("SELECT COUNT(*) FROM Jizo__problem WHERE operation = ?" ,(id,))
   if count__problem: part.append(f"{count__problem} problems")
@@ -211,12 +212,16 @@ def history(db ,name=None ,count=None ,declared=False ,out=silent):
   for r in (db.rows("SELECT id ,name ,declared ,documentation FROM Jizo__variable") if declared else []):
     event.append((r["declared"] ,1 ,"declared" ,f"{r['name']}: {r['documentation']}"))
   for r in db.rows("SELECT id ,state ,started ,finished FROM Jizo__operation"):
-    text = f"{Operation.describe(db ,r['id'])}"
-    detail = operation__summary(db ,r["id"] ,list__clecate__all)
-    time = duration__text(second__between(r["started"] ,r["finished"]))
-    event.append((r["started"] ,2 ,r["state"] ,text + (f"  [{time}]" if time else "") + (f"\n{'':>40}{detail}" if detail else "")))
+    event.append((r["started"] ,2 ,r["state"] ,r))
   event.sort(key=lambda e: (e[0] ,e[1]))
   if count is not None: event = event[-count:]
+  # each operation described once it is shown: what an operation did is counted, and a long list takes a while
+  for index ,(time ,order ,kind ,r) in enumerate(event):
+    if order != 2: continue
+    text = f"{Operation.describe(db ,r['id'])}"
+    detail = operation__summary(db ,r["id"] ,list__clecate__all)
+    duration = duration__text(second__between(r["started"] ,r["finished"]))
+    event[index] = (time ,order ,kind ,text + (f"  [{duration}]" if duration else "") + (f"\n{'':>40}{detail}" if detail else ""))
   heading(f"Jizo, the history of the session: {len(event)} events" + (f", the last {count}" if count is not None else "") ,out=out)
   for time ,_ ,kind ,text in event:
     out(f"  {time}  {kind:<10}  {text}")

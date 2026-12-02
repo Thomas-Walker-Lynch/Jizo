@@ -109,7 +109,13 @@ def input__check(db ,name):
   return id
 
 def count_of__member(db ,id):
-  return db.value(f"SELECT COUNT(DISTINCT member) FROM ({SQL__VALUE})" ,(id,))
+  """
+  The members in the value of the variable id. Each member has one node at
+  position 0, so they are counted there, without the sort a count of
+  distinct members needs, which on a list of millions takes minutes.
+  """
+  return db.value("SELECT COUNT(*) FROM Jizo__element e JOIN Jizo__operation o ON o.id = e.operation"
+                  " WHERE e.variable = ? AND e.position = 0 AND o.state = 'complete'" ,(id,))
 
 def list__node(db ,id):
   """Every node in the value of the variable id, once each."""
@@ -208,7 +214,8 @@ def print__one(db ,name ,count ,describe ,printer=None ,out=silent):
             f"  {p['text']}")
   total = count_of__member(db ,id)
   out(f"members        {total}" + (f", the first {count} shown" if count is not None and total > count else ""))
-  list__number = [r[0] for r in db.execute(f"SELECT DISTINCT member FROM ({SQL__VALUE}) ORDER BY member" ,(id,))]
+  list__number = [r[0] for r in db.execute(f"SELECT DISTINCT member FROM ({SQL__VALUE}) ORDER BY member"
+                                            + (f" LIMIT {int(count)}" if count is not None else "") ,(id,))]
   for index ,(function ,list__part) in enumerate(list__member__part(db ,id ,count)):
     member__print(db ,index ,list__part ,function ,key__of(db ,id ,list__number[index]) ,out=out)
 

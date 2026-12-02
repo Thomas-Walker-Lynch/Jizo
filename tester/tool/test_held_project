@@ -27,7 +27,9 @@ demo's, their working trees differing:
      left, its staged content being what would be lost; the differing files
      are listed
   2  the preview clecates held-match alone, saying why held-cache and
-     demo-dirty are left; nothing on the retired archive changes
+     demo-dirty are left; nothing on the retired archive changes; the look
+     run again, the places of its lines recorded moved and the retired ls
+     recorded unfinished, runs nothing again: the ls is found done
   3  the retired archive read-write, the reduction clecates held-match: its
      record keeps GONE as missing, and README, notes.txt and build.log as
      files, each with its corpus representative; the project's own record
@@ -139,6 +141,22 @@ def test():
         ,"held-cache  (1 of its 1 differing file not on the corpus, such as cached)" in said
         and "demo-dirty  (1 of its 1 differing file not on the corpus, such as README)" in said ,said[-3000:])
   check("2  nothing on the retired archive changes" ,Test.snapshot(retired) == before)
+
+  # the procedure knows a line by its text: moved to other places, the look's lines run before are not run again
+  connection = Test.db()
+  connection.execute("UPDATE Jizo__procedure__line SET position = position + 1")
+  # the retired ls as if interrupted after its operation completed, before the line was recorded finished
+  connection.execute("UPDATE Jizo__procedure__line SET finished = NULL WHERE step = 'look' AND text LIKE 'ls(\"/mnt/Jizo/faux_retired\"%'")
+  connection.commit()
+  count__operation = connection.execute("SELECT COUNT(*) FROM Jizo__operation").fetchone()[0]
+  connection.close()
+  said = Test.shell(RETIRED__REDUCE)
+  connection = Test.db()
+  count__after = connection.execute("SELECT COUNT(*) FROM Jizo__operation").fetchone()[0]
+  connection.close()
+  check("2  the look again, its lines' places moved and the retired ls unfinished, runs nothing again: a line is known by its text"
+        ,Test.is__clean(said) and count__after == count__operation and "was done before it could be recorded; recorded now" in said
+        ,f"{count__operation} operations before, {count__after} after\n" + said[-2000:])
 
   Test.retired__read_write()
   said = Test.shell(REDUCE)
