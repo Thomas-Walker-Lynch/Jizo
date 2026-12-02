@@ -18,9 +18,14 @@ role, under the tester's account.
      appears once
   4  a third call with preview=True finds the look done, and runs no line
   5  a line whose work was committed, the interrupt landing before the line
-     was recorded finished, is recorded finished and not run again: a declare,
+     was recorded finished, is recorded finished and not run again: the
+     make__class__length line, whose operation records the marker 'empty',
      and the make__class__sha256 line
-  6  the retired archive read-write, it clecates what the first test clecates, and the
+  6  every line's record given other text, as a pass that rewords a list's
+     documentation leaves a session, each line is found done by its work: no
+     declare is refused, no operation is started, each member appears once,
+     and the look finishes
+  7  the retired archive read-write, it clecates what the first test clecates, and the
      large copy with its directory
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
@@ -120,6 +125,24 @@ def test():
         ,Test.is__clean(said) and said.count("was done before it could be recorded; recorded now") == 2
         and "procedure>" not in said and "retired__reduce  previewed" in said ,said[-1500:])
 
+  # every line's record given other text, as a pass rewording a list's documentation leaves a session
+  connection = Test.db()
+  connection.execute("UPDATE Jizo__procedure__line SET text = text || ' # as an earlier pass wrote it' WHERE step = 'look'")
+  connection.commit()
+  count__operation = connection.execute("SELECT COUNT(*) FROM Jizo__operation").fetchone()[0]
+  connection.close()
+  said = Test.shell(CALL.format(" ,preview=True"))
+  connection = Test.db()
+  count__operation__after = connection.execute("SELECT COUNT(*) FROM Jizo__operation").fetchone()[0]
+  connection.close()
+  check("6  its lines' records of other text, each line is found done by its work: no declare refused, no operation"
+        " started, each member once, the look finished"
+        ,Test.is__clean(said) and "is declared already" not in said and "procedure> declare(" not in said
+        and "procedure> ls(" not in said and "procedure> make__class__" not in said
+        and count__operation__after == count__operation and "was done before under other text" in said
+        and is__each_once("list_class_sha256") and is__each_once("list_file-metadata_retired")
+        and "retired__reduce  previewed" in said ,said[-2500:])
+
   Test.retired__read_write()
   said = Test.shell(CALL.format(""))
   check("no error at the prompt" ,Test.is__clean(said) ,said[-2500:])
@@ -127,7 +150,7 @@ def test():
   expected = {p for p in before if p.split(b"/")[:3] in ([b"old" ,b"git" ,b"demo-old"] ,[b"old" ,b"git" ,b"demo.git"])}
   expected |= {b"old/photo/a-copy.txt" ,b"deep/1/2/big-copy.bin" ,b"old/misc/empty-too" ,b"old/misc/n\xe4me.txt"
                ,b"deep/1/2" ,b"deep/1" ,b"deep" ,b"old/photo" ,b"old/video/large-copy.bin" ,b"old/video"}
-  check("6  the retired archive loses what the first test's retired does, and the large copy with its directory"
+  check("7  the retired archive loses what the first test's retired does, and the large copy with its directory"
         ,removed == expected ,repr(sorted(removed ^ expected)))
 
   return check.summary()

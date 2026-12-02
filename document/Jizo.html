@@ -324,7 +324,13 @@
         help([value])                        Jizo's help; given a table, or the address of one, its
                                              tree; given the address of a binding, Python's help on
                                              what is bound there; given anything else, Python's help
+        version()                            Jizo's version with the number of the last pass applied,
+                                             as v0.1.48: the version 0.1, with pass 48
       </RT·code>
+
+      <p>
+        The shell's first line gives the version too: <RT·code>Jizo v0.1.48, shell on the session /var/lib/Jizo/Eagle; help() for help</RT·code>. A pass is installed when the shell started after the install gives that pass's number.
+      </p>
 
       <h2>Shell.SymbolTable</h2>
 
@@ -1016,6 +1022,9 @@
 
       <p>
         A pass is a patch to the project, <RT·code>pass_&lt;N&gt;.patch</RT·code>, and a program of the same name, <RT·code>pass_&lt;N&gt;</RT·code>, both put in <RT·code>$REPO_HOME/scratchpad</RT·code>; Harmony's <RT·code>document/handing-over-work_numbered-pass.html</RT·code> gives the practice. From pass 44 the program applies the patch itself: it is run from the top of the checkout, in the administrator's shell, <RT·code>./scratchpad/pass_&lt;N&gt; preview</RT·code>, then <RT·code>run</RT·code>. It first checks that <RT·code>REPO_HOME</RT·code> is set, <RT·code>PROJECT</RT·code> is Jizo, the current directory is <RT·code>REPO_HOME</RT·code>, and it is itself in the scratchpad, so a shell set up for one project and moved into another cannot apply a pass to the wrong checkout; that no tracked file has a change not committed, unless the patch was applied before; and that the patch applies. It then makes any change the patch cannot, to a session's database: it copies the database first, by SQLite's backup, to <RT·code>session.sqlite3.backup_pass_&lt;N&gt;</RT·code> beside it, saying how large it is, as the copy takes a while; makes the change in one transaction; refuses while Jizo has the session open; and, run again, passes over what was done. It ends by listing the steps left, which belong to other roles.
+      </p>
+      <p>
+        From pass 48, Jizo's version carries the number of the last pass applied: <RT·code>Version.py</RT·code> holds <RT·code>VERSION</RT·code>, which changes when Jizo is released, and <RT·code>PASS</RT·code>, which each pass's patch sets to its own number, so the installed Jizo says which pass it is, as <RT·code>v0.1.48</RT·code>. The shell prints it as its first line, and <RT·code>version()</RT·code> at the prompt; <RT·code>install</RT·code> compares the checkout's with the installed one, beside the session standard; and <RT·code>shared/tool/version</RT·code> reads it from the checkout. Before pass 48 a pass applied and committed but not built, promoted and installed was found only by what Jizo did: after pass 46 the Raisinette look still ran 78 lines, pass 45's count, where pass 46's has 80.
       </p>
       <p>
         Before pass 44 the program made the change to the session alone, and the patch was applied by hand. <RT·code>pass_40</RT·code> renamed the Raisinette session's <RT·code>subsuming</RT·code> list to <RT·code>furthered</RT·code>, moved its <RT·code>new</RT·code> projects into <RT·code>unrepresented</RT·code>, and gave both their documentation. <RT·code>pass_41</RT·code> moved a session to pass 41's nomenclature: the tables <RT·code>Jizo__deletion*</RT·code> renamed <RT·code>Jizo__clecate*</RT·code>, three columns, every variable, the operations' recorded functions and arguments, and the procedure's recorded steps and lines, and the standard made 12. <RT·code>pass_43</RT·code> added the table <RT·code>Jizo__clecate__git_absent</RT·code>, for the held projects, and made the standard 13. <RT·code>pass_44</RT·code> keyed the procedure's line records by text; took out the Raisinette look's second retired <RT·code>ls</RT·code>, and the 7,749,974 members it appended again; recorded the line that ran the first finished; ran SQLite's <RT·code>ANALYZE</RT·code>; and made the standard 14. <RT·code>pass_45</RT·code> moved Eagle's session to <RT·code>/var/lib/Jizo/Eagle</RT·code>. A schema change no longer needs a session reset, which loses the session's records: the pass's program moves the session across.

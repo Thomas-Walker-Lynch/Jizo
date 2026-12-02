@@ -233,6 +233,29 @@ def is__committed(db ,retired ,suffix ,step ,line):
   return any(is__argument_of(db ,r["id"] ,line) for r in db.rows(
     "SELECT id FROM Jizo__operation WHERE id > ? AND function = ? AND state = 'complete'" ,(row[0] ,match.group(1))))
 
+def work__found(db ,line):
+  """
+  For a line with no record under its text: ('declared' ,None) when it is a
+  declare whose variable is declared; ('complete' ,id) when an operation of
+  the line's function, with each of its arguments in the line's text, is
+  complete; ('running' ,id) when one is left running; None otherwise. A
+  line's text can change after it has run, as when a pass rewords a list's
+  documentation, and the session's record keeps the text it ran under: the
+  line's work is then found in the session, so it is neither run again,
+  appending what it appended before, nor stopped by a declare refused.
+  """
+  match = PATTERN__DECLARE.match(line)
+  if match:
+    return ("declared" ,None) if db.value("SELECT 1 FROM Jizo__variable WHERE name = ?" ,(match.group(1),)) is not None else None
+  match = PATTERN__CALL.match(line)
+  if match is None: return None
+  found = None
+  for r in db.rows("SELECT id ,state FROM Jizo__operation WHERE function = ? ORDER BY id DESC" ,(match.group(1),)):
+    if not is__argument_of(db ,r["id"] ,line): continue
+    if r["state"] == "complete": return ("complete" ,r["id"])
+    if found is None: found = ("running" ,r["id"])
+  return found
+
 def step__state(db ,retired ,suffix ,step ,list__line):
   "'none', 'part' or 'done': how much of the step, its lines list__line, is finished"
   count = len(list__done(db ,retired ,suffix ,step) & set(list__line))
@@ -257,7 +280,9 @@ def step__run(db ,retired ,suffix ,step ,list__line ,namespace ,out=silent):
   Run the lines of the step, as if typed at the prompt, each written through
   out first, passing over those finished before. A line's progress is kept by
   its text, not by its place, so a line put in among those a session has run
-  takes nothing of theirs. The functions of namespace raise their errors, so
+  takes nothing of theirs; a line whose text changed after it ran, having no
+  record under its new text, is found done by its work, as work__found says,
+  and recorded. The functions of namespace raise their errors, so
   the step stops at the first. Each line is recorded started, with the last
   operation's id, before it runs, so an operation started after that is the
   line's. One left running is carried on, and the line is then finished; an
@@ -298,6 +323,28 @@ def step__run(db ,retired ,suffix ,step ,list__line ,namespace ,out=silent):
         continue
       if is__committed(db ,retired ,suffix ,step ,line):
         out(f"procedure: line {position + 1} was done before it could be recorded; recorded now")
+        line__done(db ,retired ,suffix ,step ,position ,line)
+        continue
+    if id__before is None and not is__reduction:
+      found = work__found(db ,line)
+      if found is not None and found[0] == "running":
+        out(f"procedure: line {position + 1}, of no record under its text, has its operation left running; carrying on"
+            f" {Operation.describe(db ,found[1])}")
+        line__start(db ,retired ,suffix ,step ,position ,line)
+        try:
+          Operation.module__of(db.value("SELECT function FROM Jizo__operation WHERE id = ?" ,(found[1],))).run(db ,found[1] ,out=out)
+        except KeyboardInterrupt:
+          return stop(position ,"interrupted")
+        except Exception as error:
+          return stop(position ,f"error: {error}")
+        if db.value("SELECT state FROM Jizo__operation WHERE id = ?" ,(found[1],)) != "complete":
+          return stop(position ,"interrupted")
+        line__done(db ,retired ,suffix ,step ,position ,line)
+        continue
+      if found is not None:
+        out(f"procedure: line {position + 1} was done before under other text: "
+            + ("its variable is declared" if found[0] == "declared" else f"{Operation.describe(db ,found[1])} is complete")
+            + "; recorded now")
         line__done(db ,retired ,suffix ,step ,position ,line)
         continue
     out(f"procedure> {line}")
