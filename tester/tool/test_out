@@ -23,6 +23,8 @@ those called from the shell, give out__print, and the default is silent.
      @, dot names with all=True; cp copies a file, with its time, to a
      file or into a directory; rm removes a file and a link; a directory
      is refused by each
+  7  the shell's first line, and version(), give Jizo's version with the
+     number of the last pass applied, as Version.py sets them
 
 Each check prints PASS or FAIL; the exit status is 0 when every check
 passes, and 1 otherwise. The test data is clecated at the end, whatever
@@ -35,6 +37,7 @@ Usage: test_out run
 """
 
 import os ,re ,sys
+from pathlib import Path
 import Test
 
 SHELL = """\
@@ -134,6 +137,13 @@ def test():
         ,not (unix / "b.txt").exists() and not os.path.lexists(unix / "link") and (unix / "a.txt").is_file()
         and "is a directory; rm removes files" in (section(said ,"rm directory") or "") and (unix / "sub").is_dir()
         ,section(said ,"rm directory"))
+  text__version = (Path(os.environ["REPO_HOME"]) / "consumer" / "unprivileged" / "Version.py").read_text()
+  number = re.search(r'^VERSION = "([^"]*)"' ,text__version ,re.M).group(1) ,re.search(r"^PASS = (\d+)" ,text__version ,re.M).group(1)
+  expected = f"Jizo v{number[0]}.{number[1]}"
+  said = Test.shell("version()\n")
+  check("7  the shell's first line, and version(), give Jizo's version with its pass number, from Version.py"
+        ,Test.is__clean(said) and said.splitlines()[0].startswith(expected + ", shell on the session")
+        and re.search(rf"^(>>> )?{re.escape(expected)}$" ,said ,re.M) is not None ,said)
   return check.summary()
 
 if __name__ == "__main__":

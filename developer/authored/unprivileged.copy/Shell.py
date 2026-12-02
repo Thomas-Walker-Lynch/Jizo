@@ -39,6 +39,7 @@ import builtins ,code ,difflib ,functools ,inspect ,os ,pydoc ,sys ,textwrap ,tr
 
 import Shell·SymbolTable as ST
 import Shell·Session as SS
+import Version
 
 DIRPA__FI_SHELL = os.path.join(os.path.dirname(os.path.realpath(__file__)) ,"FI" ,"Shell")
 FPA__FI_UNIX = os.path.join(os.path.dirname(os.path.realpath(__file__)) ,"FI" ,"Unix.py")
@@ -379,6 +380,7 @@ The shell: a Python prompt on a symbol table tree and a session database.
   Database.list()             the tables of the session database
   Database.print('Jizo__variable')
                               print a table of the session database
+  version()                   Jizo's version and the last pass applied, as v0.1.48
   help(<object>)              Python's help on an object, such as a function
   help(['Shell' ,'Scope' ,'insert'])
                               help on what is at an address: a function's help,
@@ -387,6 +389,10 @@ The shell: a Python prompt on a symbol table tree and a session database.
 What you bind at the prompt is kept in local, and lost when the shell ends;
 everything that must survive an interruption is in the session database.
 """
+
+def version():
+  """Print Jizo's version and the number of the last pass applied, as v0.1.48: the version 0.1, with pass 48."""
+  builtins.print(f"Jizo {Version.text()}")
 
 def help(value=None):
   """
@@ -498,5 +504,5 @@ def prompt__run():
     import readline  # line editing and history at the prompt
   except ImportError:
     pass
-  builtins.print(f"shell on the session {session.dirpa}; help() for help")
+  builtins.print(f"Jizo {Version.text()}, shell on the session {session.dirpa}; help() for help")
   Console(locals=local).interact(banner="" ,exitmsg="shell closed")

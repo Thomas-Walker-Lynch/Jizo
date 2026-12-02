@@ -1,4 +1,10 @@
 echo "Harmony v3.5 2026-10-14 04:51:11 Z"
 
 
-echo "Jizo v0.1 2026-11-26"
+# Jizo's version with the number of the last pass applied, as v0.1.48, read
+# from the checkout's Version.py, which each pass's patch sets
+script_afp=$(realpath "${BASH_SOURCE[0]:-$0}")
+fpa__version="$(dirname "$(dirname "$(dirname "$script_afp")")")/developer/authored/unprivileged.copy/Version.py"
+version=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' "$fpa__version")
+pass=$(sed -n 's/^PASS = \([0-9]*\)$/\1/p' "$fpa__version")
+echo "Jizo v$version.$pass"

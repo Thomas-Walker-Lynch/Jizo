@@ -46,7 +46,9 @@ As promote does, it compares what it would install with what is installed,
 and writes only what differs. It first says what it compared: for each
 directory, the number of files in the checkout and in the installation, and
 the session database standard of each, from Database.py, as Jizo refuses a
-session of another standard. It installs from the checkout's consumer
+session of another standard; and Jizo's version with the number of the last
+pass applied, from Version.py, such as v0.1.48, so an install not yet run
+after a pass shows. It installs from the checkout's consumer
 directory, which build and promote fill from developer/authored, so it
 warns when the two differ: a change not yet built is not installed. Each
 file is reported as Added, Updated, when its content, owner or mode
@@ -94,6 +96,10 @@ SET__NAME__SKIPPED = {"__pycache__"}
 # the module holding the session database standard, and its line
 RELPA__STANDARD = "Database.py"
 PATTERN__STANDARD = re.compile(rb'^STANDARD = "([^"]*)"' ,re.MULTILINE)
+# the module holding Jizo's version and the number of the last pass applied, and their lines
+RELPA__VERSION = "Version.py"
+PATTERN__VERSION = re.compile(rb'^VERSION = "([^"]*)"' ,re.MULTILINE)
+PATTERN__PASS = re.compile(rb'^PASS = (\d+)' ,re.MULTILINE)
 
 
 class Refused(Exception):
@@ -286,18 +292,28 @@ def standard__of(map__file):
   found = PATTERN__STANDARD.search(entry[0])
   return found.group(1).decode() if found else None
 
+def version__of(map__file):
+  "Jizo's version and pass in Version.py among the files, as v0.1.48, or None"
+  entry = map__file.get(RELPA__VERSION)
+  if entry is None: return None
+  version ,number = PATTERN__VERSION.search(entry[0]) ,PATTERN__PASS.search(entry[0])
+  if version is None or number is None: return None
+  return f"v{version.group(1).decode()}.{number.group(1).decode()}"
+
 def list__compared(dirpa__consumer):
   """
   (dirname ,files in the checkout ,files installed ,standard in the checkout
-  ,standard installed) for each directory; a standard is None where that
-  directory holds no Database.py.
+  ,standard installed ,version in the checkout ,version installed) for each
+  directory; a standard is None where that directory holds no Database.py,
+  and a version where it holds no Version.py.
   """
   found = []
   for dirname in LIST__DIRNAME:
     map__wanted ,_ = tree__read(dirpa__consumer / dirname ,is__installed=False)
     map__installed ,_ = tree__read(DIRPA__INSTALL / dirname ,is__installed=True)
     found.append((dirname ,len(map__wanted) ,len(map__installed)
-                  ,standard__of(map__wanted) ,standard__of(map__installed)))
+                  ,standard__of(map__wanted) ,standard__of(map__installed)
+                  ,version__of(map__wanted) ,version__of(map__installed)))
   return found
 
 def list__unbuilt(dirpa__consumer):
@@ -325,8 +341,11 @@ def files__text(count):
 def report__compared(dirpa ,out):
   "say what was compared, and warn of a change in developer/authored not yet built"
   say(f"from {dirpa}" ,out=out)
-  for dirname ,count__wanted ,count__installed ,standard__wanted ,standard__installed in list__compared(dirpa):
+  for (dirname ,count__wanted ,count__installed ,standard__wanted ,standard__installed
+       ,version__wanted ,version__installed) in list__compared(dirpa):
     text = f"compared {dirname:<13}{files__text(count__wanted)} in the checkout, {count__installed} installed"
+    if version__wanted or version__installed:
+      text += f"; Jizo {version__wanted or 'with no pass number'} in the checkout, {version__installed or 'with no pass number'} installed"
     if standard__wanted or standard__installed:
       text += f"; session standard {standard__wanted or 'none'} in the checkout, {standard__installed or 'none'} installed"
     say(text ,out=out)
