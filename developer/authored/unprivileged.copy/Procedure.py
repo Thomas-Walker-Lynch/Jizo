@@ -224,6 +224,22 @@ def is__argument_of(db ,id ,line):
     return False
   return True
 
+PATTERN__LIST = re.compile(r'"(list_[^"]+)"')
+
+def is__operation_of(db ,id ,line):
+  """
+  Whether the operation id is the line's: each argument it recorded is in
+  the line, as is__argument_of says, and each variable the line names is
+  among those arguments, since an operation records every variable it is
+  given. The second keeps a line given more than an earlier one from being
+  taken for it: pass 46's make__class__length line, given exclude_corpus,
+  holds every argument of pass 45's, which was not.
+  """
+  if not is__argument_of(db ,id ,line): return False
+  set__value = {bytes(r["value"]).decode("utf-8" ,"surrogateescape")
+                for r in db.rows("SELECT value FROM Jizo__operation__argument WHERE operation = ?" ,(id,))}
+  return all(name in set__value for name in PATTERN__LIST.findall(line))
+
 def is__committed(db ,retired ,suffix ,step ,line):
   """
   True when the line was started before, and its work was committed before
@@ -239,15 +255,15 @@ def is__committed(db ,retired ,suffix ,step ,line):
     return db.value("SELECT 1 FROM Jizo__variable WHERE name = ?" ,(match.group(1),)) is not None
   match = PATTERN__CALL.match(line)
   if match is None: return False
-  return any(is__argument_of(db ,r["id"] ,line) for r in db.rows(
+  return any(is__operation_of(db ,r["id"] ,line) for r in db.rows(
     "SELECT id FROM Jizo__operation WHERE id > ? AND function = ? AND state = 'complete'" ,(row[0] ,match.group(1))))
 
 def work__found(db ,line):
   """
   For a line with no record under its text: ('declared' ,None) when it is a
   declare whose variable is declared; ('complete' ,id) when an operation of
-  the line's function, with each of its arguments in the line's text, is
-  complete; ('running' ,id) when one is left running; None otherwise. A
+  the line's function, with each of its arguments in the line's text and
+  each variable the line names among its arguments, is complete; ('running' ,id) when one is left running; None otherwise. A
   line's text can change after it has run, as when a pass rewords a list's
   documentation, and the session's record keeps the text it ran under: the
   line's work is then found in the session, so it is neither run again,
@@ -260,7 +276,7 @@ def work__found(db ,line):
   if match is None: return None
   found = None
   for r in db.rows("SELECT id ,state FROM Jizo__operation WHERE function = ? ORDER BY id DESC" ,(match.group(1),)):
-    if not is__argument_of(db ,r["id"] ,line): continue
+    if not is__operation_of(db ,r["id"] ,line): continue
     if r["state"] == "complete": return ("complete" ,r["id"])
     if found is None: found = ("running" ,r["id"])
   return found
