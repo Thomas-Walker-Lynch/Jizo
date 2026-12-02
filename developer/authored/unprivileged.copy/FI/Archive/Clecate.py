@@ -22,6 +22,7 @@ _ls = _importlib.import_module("Operation·ls")
 _same_length = _importlib.import_module("Operation·SameLength")
 _special = _importlib.import_module("Operation·Special")
 _git = _importlib.import_module("Operation·Git")
+_held = _importlib.import_module("Operation·GitHeld")
 _class = _importlib.import_module("Operation·Class")
 _group = _importlib.import_module("Operation·Group")
 _clecate = _importlib.import_module("Operation·Clecate")
@@ -37,6 +38,11 @@ _distribution = _importlib.import_module("Operation·Distribution")
 def git_project__clecate(projects ,clecated ,preview=False):
   """Clecate the project each member of projects begins with, such as the subsumed list make__list__git_relation made, recording each in clecated; preview=True says what would be clecated."""
   _git.clecate__make(Session.db__required() ,projects ,clecated ,preview ,out=_out)
+
+@_reported
+def git_project__clecate_held(held ,classes ,clecated ,preview=False):
+  """Clecate each project of held, as ls_git_difference made it, whose every differing file is in a class of classes, as make__class__sha256 and make__class__exclude make them, with a corpus file of its content: recorded in clecated, the project with the corpus projects holding its commits, each differing file with its representatives. preview=True says what would be clecated."""
+  _held.clecate__make(Session.db__required() ,held ,classes ,clecated ,preview ,out=_out)
 
 @_reported
 def file__clecate(classes ,clecated ,preview=False):

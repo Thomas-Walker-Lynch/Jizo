@@ -102,6 +102,7 @@ make__class__exclude("list_class_sha256_member" ,"list_ephemeral_corpus" ,"list_
 declare("list_temporary_retired" ,"path" ,"the caches, lock files and object files on the retired archive, outside the groups")
 ls_temporary("/mnt/Jizo/{retired}" ,"list_temporary_retired" ,exclude="list_special_retired")
 clecate_represented_project("{corpus}" ,"{retired}" ,suffix={suffix} ,preview=True)
+clecate_held_project("{corpus}" ,"{retired}" ,suffix={suffix} ,preview=True)
 declare("list_file_clecated" ,"path" ,"the retired files clecated, each with the corpus files holding its content")
 file__clecate("list_class_sha256_represented" ,"list_file_clecated" ,preview=True)
 declare("list_prefix_clecated" ,"path" ,"the retired files clecated, older versions of corpus files")
@@ -134,16 +135,38 @@ LIST__LINE_CLECATE_REPRESENTED_PROJECT_CLECATE = """\
 git_project__clecate("list_git-project_represented" ,"list_git-project_clecated")
 """.splitlines()
 
+LIST__LINE_CLECATE_HELD_PROJECT_LOOK = """\
+declare("list_git-project_held" ,"path" ,"furthered and related retired projects whose every commit a corpus project holds, their working tree differing: each with those corpus projects")
+declare("list_file-metadata_held" ,"path" ,"the files of the held projects' working trees that differ from their commits, untracked or ignored")
+ls_git_difference("list_git-project_furthered" ,"list_ephemeral_corpus" ,"list_git-project_held" ,"list_file-metadata_held")
+ls_git_difference("list_git-project_related" ,"list_ephemeral_corpus" ,"list_git-project_held" ,"list_file-metadata_held")
+declare("list_class_length_held" ,"equivalence_class" ,"corpus files and the held projects' differing files of each length they share")
+make__class__length("list_file-metadata_corpus" ,"list_file-metadata_held" ,"list_class_length_held" ,empty=True)
+declare("list_class_sha256_held" ,"equivalence_class" ,"corpus files and the held projects' differing files of each content they share")
+make__class__sha256("list_class_length_held" ,"list_class_sha256_held")
+declare("list_class_sha256_held_represented" ,"equivalence_class" ,"the same, the corpus's trash and caches taken out")
+make__class__exclude("list_class_sha256_held" ,"list_ephemeral_corpus" ,"list_class_sha256_held_represented")
+declare("list_git-project_held_clecated" ,"path" ,"the held projects clecated, each with the corpus projects holding its commits, then each differing file with its representatives")
+git_project__clecate_held("list_git-project_held" ,"list_class_sha256_held_represented" ,"list_git-project_held_clecated" ,preview=True)
+""".splitlines()
+
+LIST__LINE_CLECATE_HELD_PROJECT_CLECATE = """\
+git_project__clecate_held("list_git-project_held" ,"list_class_sha256_held_represented" ,"list_git-project_held_clecated")
+""".splitlines()
+
 # name: (the variables it reads, its look lines, its clecate lines)
 REDUCTION = {
   "clecate_represented_project": (["list_git-project_subsumed" ,"list_git-project_unrepresented" ,"list_ephemeral_corpus"]
                               ,LIST__LINE_CLECATE_REPRESENTED_PROJECT_LOOK ,LIST__LINE_CLECATE_REPRESENTED_PROJECT_CLECATE)
+  ,"clecate_held_project": (["list_git-project_furthered" ,"list_git-project_related" ,"list_ephemeral_corpus" ,"list_file-metadata_corpus"]
+                            ,LIST__LINE_CLECATE_HELD_PROJECT_LOOK ,LIST__LINE_CLECATE_HELD_PROJECT_CLECATE)
 }
 
 LIST__LINE_CLECATE = """\
 archive__thin("list_archive_retired" ,"list_class_archive_expansion" ,"list_archive_expansion_clecated" ,scratchpad={scratchpad})
 file__clecate("list_class_expansion_partial" ,"list_expansion_clecated")
 clecate_represented_project("{corpus}" ,"{retired}" ,suffix={suffix})
+clecate_held_project("{corpus}" ,"{retired}" ,suffix={suffix})
 file__clecate("list_class_sha256_represented" ,"list_file_clecated")
 declare("list_class_ephemeral" ,"equivalence_class" ,"retired files left whose content the corpus has in its trash alone: for the administrator")
 make__class__exclude("list_class_sha256" ,"list_file_clecated" ,"list_class_ephemeral")
@@ -155,8 +178,8 @@ make__list__drop("list_distribution_retired" ,drop__distribution ,"list_distribu
 distribution__clecate("list_distribution_confirmed" ,"list_distribution_clecated")
 temporary__clecate("list_temporary_retired" ,"list_temporary_clecated")
 declare("list_directory_clecated" ,"path" ,"the retired directories the clecates left empty, removed")
-directory__clecate_empty(["list_archive_expansion_clecated" ,"list_expansion_clecated" ,"list_git-project_clecated" ,"list_file_clecated" ,"list_prefix_clecated" ,"list_archive_clecated" ,"list_distribution_clecated" ,"list_temporary_clecated"] ,"list_directory_clecated" ,preview=True)
-directory__clecate_empty(["list_archive_expansion_clecated" ,"list_expansion_clecated" ,"list_git-project_clecated" ,"list_file_clecated" ,"list_prefix_clecated" ,"list_archive_clecated" ,"list_distribution_clecated" ,"list_temporary_clecated"] ,"list_directory_clecated")
+directory__clecate_empty(["list_archive_expansion_clecated" ,"list_expansion_clecated" ,"list_git-project_clecated" ,"list_git-project_held_clecated" ,"list_file_clecated" ,"list_prefix_clecated" ,"list_archive_clecated" ,"list_distribution_clecated" ,"list_temporary_clecated"] ,"list_directory_clecated" ,preview=True)
+directory__clecate_empty(["list_archive_expansion_clecated" ,"list_expansion_clecated" ,"list_git-project_clecated" ,"list_git-project_held_clecated" ,"list_file_clecated" ,"list_prefix_clecated" ,"list_archive_clecated" ,"list_distribution_clecated" ,"list_temporary_clecated"] ,"list_directory_clecated")
 """.splitlines()
 
 

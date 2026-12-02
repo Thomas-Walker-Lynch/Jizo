@@ -207,6 +207,18 @@ CREATE TABLE Jizo__clecate__git_file(
   ,PRIMARY KEY(operation ,node ,path)
 ) WITHOUT ROWID;
 
+-- Each tracked file a clecated git project's working tree did not hold, its
+-- path relative to the project's directory: a restore checks the project
+-- out from its commit, then takes these away. The files of its working tree
+-- that differed from its commit are clecate records of their own, of kind
+-- file, by the same operation, each with its representatives.
+CREATE TABLE Jizo__clecate__git_absent(
+  operation INTEGER NOT NULL REFERENCES Jizo__operation(id)
+  ,node INTEGER NOT NULL REFERENCES Jizo__node(id)
+  ,path BLOB NOT NULL
+  ,PRIMARY KEY(operation ,node ,path)
+) WITHOUT ROWID;
+
 -- The modification time each directory holding a clecated node had before
 -- the operation first clecated in it, as a clecate changes it: a restore
 -- sets it back, from the first operation's

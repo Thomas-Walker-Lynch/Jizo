@@ -121,6 +121,7 @@ def module__of(function):
   name = {"ls": "Operation·ls" ,"make__list__same_length": "Operation·SameLength"
           ,"ls_git_project": "Operation·Git" ,"make__list__git_relation": "Operation·Git"
           ,"git_project__clecate": "Operation·Git" ,"make__list__git_represented": "Operation·Git"
+          ,"ls_git_difference": "Operation·GitHeld" ,"git_project__clecate_held": "Operation·GitHeld"
           ,"make__class__length": "Operation·Class" ,"make__class__sha256": "Operation·Class"
           ,"make__class__exclude": "Operation·Class"
           ,"ls_group": "Operation·Group" ,"make__list__group": "Operation·Group"

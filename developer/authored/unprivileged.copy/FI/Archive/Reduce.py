@@ -7,6 +7,10 @@ Reduce - the reductions of a retired storage, each of one kind,
       clecate the retired archive's git projects the corpus holds all of, each
       held by a corpus project that is still there and lies outside
       the trash and the caches; list the rest, for the administrator
+  clecate_held_project(corpus ,retired [,suffix] [,preview])
+      clecate the retired archive's furthered and related git projects whose commits a
+      corpus project holds, their working tree differing, when the corpus
+      holds each differing file by its content
 
 A reduction is run as retired__reduce is: first with preview=True, the retired archive
 mounted read-only, to find and preview, for the person to read; then
@@ -82,3 +86,8 @@ def _reduction__run(name ,corpus ,retired ,suffix ,preview):
 def clecate_represented_project(corpus ,retired ,suffix="" ,preview=False):
   """Clecate the retired archive's git projects the corpus holds all of, each held by a corpus project still there and outside the trash and the caches; list the subsumed projects held only there, for the administrator. First with preview=True and the retired archive mounted read-only; then without, mounted read-write. Reads the subsumed list and the trash list the look of retired__reduce makes."""
   _reduction__run("clecate_represented_project" ,corpus ,retired ,suffix ,preview)
+
+@_reported
+def clecate_held_project(corpus ,retired ,suffix="" ,preview=False):
+  """Clecate the retired archive's furthered and related git projects whose every commit a corpus project still there and outside the trash and the caches holds, and whose working tree differs from them, when the corpus holds each differing file, changed, untracked or ignored, by its content; the record keeps the repository, each tracked file missing, and each differing file with its representatives. First with preview=True; then without, the retired archive mounted read-write. Reads the furthered and related lists, the corpus's file metadata list and its trash list, which the look of retired__reduce makes."""
+  _reduction__run("clecate_held_project" ,corpus ,retired ,suffix ,preview)

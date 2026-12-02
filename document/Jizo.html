@@ -415,8 +415,8 @@
       </p>
 
       <ol>
-        <li><RT·term>look</RT·term>, with the retired archive mounted read-only: find the groups on both storages, git projects, bare repositories, hg repositories and makefile groups; sort the retired archive's git projects against the corpus's, and print the furthered, related and unrepresented, and the hg and makefile groups; run the look of each reduction, <RT·code>clecate_represented_project</RT·code> among them; list the files of each storage, leaving out the module's data, Account-Tree's files, and on the retired archive every group; add the corpus's caches to its trash; make the length classes, the empty files among them, then the digest classes, and take the corpus's trash and caches out of them; find the retired files that are older versions of corpus files; look into the retired archive's archives, find each one's expansion on the retired archive, and make the classes of their members; list the distributions and the temporary files; and preview every clecate.</li>
-        <li><RT·term>clecate</RT·term>, with the retired archive mounted read-write: clecate an archive, or keep in it only what was changed, when its expansion holds it, and an expansion in part, its archive holding it; clecate the subsumed git projects that have a representative, through <RT·code>Archive.Reduce.clecate_represented_project</RT·code>; clecate the retired files the corpus holds, and print those whose content it holds only in its trash; clecate the older versions; clecate or thin the archives by their members; clecate the distributions confirmed and the temporary files, for good; then remove the directories all that left empty.</li>
+        <li><RT·term>look</RT·term>, with the retired archive mounted read-only: find the groups on both storages, git projects, bare repositories, hg repositories and makefile groups; sort the retired archive's git projects against the corpus's, and print the furthered, related and unrepresented, and the hg and makefile groups; run the look of each reduction, <RT·code>clecate_represented_project</RT·code> and <RT·code>clecate_held_project</RT·code>; list the files of each storage, leaving out the module's data, Account-Tree's files, and on the retired archive every group; add the corpus's caches to its trash; make the length classes, the empty files among them, then the digest classes, and take the corpus's trash and caches out of them; find the retired files that are older versions of corpus files; look into the retired archive's archives, find each one's expansion on the retired archive, and make the classes of their members; list the distributions and the temporary files; and preview every clecate.</li>
+        <li><RT·term>clecate</RT·term>, with the retired archive mounted read-write: clecate an archive, or keep in it only what was changed, when its expansion holds it, and an expansion in part, its archive holding it; clecate the subsumed git projects that have a representative, through <RT·code>Archive.Reduce.clecate_represented_project</RT·code>, and the projects whose commits the corpus holds and whose differing files it holds too, through <RT·code>Archive.Reduce.clecate_held_project</RT·code>; clecate the retired files the corpus holds, and print those whose content it holds only in its trash; clecate the older versions; clecate or thin the archives by their members; clecate the distributions confirmed and the temporary files, for good; then remove the directories all that left empty.</li>
       </ol>
 
       <p>
@@ -430,6 +430,10 @@
                                              clecate the retired archive's git projects the corpus holds
                                              all of, each held by a project still there and outside
                                              the trash and the caches; list the rest
+        clecate_held_project(corpus ,retired [,suffix=''] [,preview=False])
+                                             clecate the retired archive's furthered and related git
+                                             projects whose commits a corpus project holds, when the
+                                             corpus holds each file of their working trees that differs
       </RT·code>
 
       <p>
@@ -443,6 +447,15 @@
       <ol>
         <li>Its look sorts the subsumed projects with <RT·code>make__list__git_represented</RT·code>: a project held by a corpus project that is still there, and outside the trash and the caches, goes to <RT·code>list_git-project_represented</RT·code>; one held only there, to <RT·code>list_git-project_unrepresented</RT·code>, beside the projects that share no history with the corpus's, and prints it. Then it previews the clecate of the represented.</li>
         <li>Its clecate clecates them, recording each in <RT·code>list_git-project_clecated</RT·code>, from which <RT·code>restore</RT·code> puts it back.</li>
+      </ol>
+
+      <p>
+        <RT·code>clecate_held_project</RT·code> reads the furthered and related projects, the corpus's file list and its trash and caches, so it too can run once the look is past its line 33. It takes the projects whose every commit a corpus project holds, a representative, and whose working tree differs from the commit: <RT·term>held</RT·term> projects. A held project is furthered when its commits are the corpus project's, and related when they are fewer.
+      </p>
+
+      <ol>
+        <li>Its look lists the held projects with <RT·code>ls_git_difference</RT·code>, each with the corpus projects holding its commits, in <RT·code>list_git-project_held</RT·code>, and each of their differing files, in <RT·code>list_file-metadata_held</RT·code>: a file changed from the commit, untracked, or ignored. It makes the length and digest classes of those files against the corpus's file list, which holds the files inside the corpus's projects too, takes the corpus's trash and caches out, and previews the clecate.</li>
+        <li>Its clecate clecates each held project whose every differing file is on the corpus, recording it in <RT·code>list_git-project_held_clecated</RT·code>: the project with the corpus projects holding its commits, then each differing file with its representatives. A project with a differing file the corpus lacks is left, saying how many and naming one: its work is to be committed, and integrated into the corpus.</li>
       </ol>
 
       <p>
@@ -507,6 +520,10 @@
         make__list__git_relation(corpus ,retired ,subsumed ,furthered ,related ,unrepresented)
                                              sort the retired archive's git projects against the corpus's
         make__list__drop(list ,drop ,name)   list, but the members at or under a path of drop
+        ls_git_difference(projects ,exclude ,held ,files)
+                                             of projects, those whose every commit a corpus project
+                                             outside exclude holds, to held; each file of their working
+                                             trees that differs from the commit, to files
         make__class__length(corpus ,retired ,name [,empty=False])
                                              a class for each length both lists have; with empty, the
                                              empty files make a class too
@@ -534,6 +551,9 @@
       <RT·code>
         git_project__clecate(projects ,clecated [,preview])
                                              the projects of a list, such as the represented
+        git_project__clecate_held(held ,classes ,clecated [,preview])
+                                             the held projects whose every differing file is in a class
+                                             with a corpus file of its content
         file__clecate(classes ,clecated [,preview])
                                              the retired files of digest or prefix classes, each with
                                              a representative
@@ -620,6 +640,21 @@
         In a printed table a path shows as text, its bytes that are not UTF-8 as <RT·code>\xNN</RT·code>, and a digest in hex.
       </p>
 
+      <h1>The Temporary module</h1>
+
+      <p>
+        A job in one session sometimes needs a function of its own, such as a count of the session's problems by kind to decide what to reduce next. Rather than a query typed into <RT·code>sqlite3</RT·code>, it is written as a function in the namespace <RT·code>Temporary</RT·code>, and thrown away once the job is done; one that proves useful past its job moves to a namespace of its own. Archive's temporary files, those <RT·code>ls_temporary</RT·code> finds, are another thing: the namespace is top-level, beside Archive, and is loaded with an <RT·code>FI</RT·code> of its own:
+      </p>
+
+      <RT·code>
+        Jizo /mnt/Jizo/Eagle/home/Jizo_archive-tool_data FI Archive FI Temporary
+      </RT·code>
+
+      <RT·code>
+        problem_count()                      the session's problems counted by kind: the git projects'
+                                             relation reasons, and the rest by the start of their text
+      </RT·code>
+
       <h1>Installing</h1>
 
       <p>
@@ -677,7 +712,7 @@
       <RT·code>
         data_make                            faux_device make, both mounted, the retired archive read-only,
                                              and session_Archive test make /mnt/Jizo/faux_corpus
-        Jizo_start                           Jizo on the test session, with FI Archive
+        Jizo_start                           Jizo on the test session, with FI Archive FI Temporary
         data_clecate run                     unmount everything under tester/data, then clecate it
       </RT·code>
 
@@ -714,6 +749,9 @@
                                scratchpad; standalone, as the run on a real drive is
         test_reduce_project    Archive.Reduce.clecate_represented_project, alone and as a line of
                                retired__reduce; a holder in a cache is no representative
+        test_held_project      Archive.Reduce.clecate_held_project: projects whose commits the corpus
+                               holds, their working tree differing, clecated when the corpus holds
+                               each differing file; one record undone undoes the project; problem_count
         test_retired_reduce_resume
                                retired__reduce interrupted in its look step by SIGINT, on
                                the large faux devices, then carried on and finished; a
@@ -820,8 +858,9 @@
 
       <ul>
         <li><RT·term>subsumed</RT·term>: every branch, tag and stash of it, and every commit its reflogs name, is a commit a corpus project holds, and its working tree has nothing changed, untracked or ignored. It is clecated when one of those holders is a representative: still there, and outside the trash and the caches.</li>
-        <li><RT·term>furthered</RT·term>: it holds every tip of a corpus project, and more: further work was done on it. <RT·term>related</RT·term>: it shares a root commit with one and has diverged. <RT·term>unrepresented</RT·term>: nothing lasting on the corpus vouches for it: it shares no history with the corpus's projects, or it is subsumed by projects held only in the trash or a cache, or gone. These are printed for the administrator; the unrepresented are the projects to copy to the corpus.</li>
+        <li><RT·term>furthered</RT·term>: it holds every tip of a corpus project, and more: further work was done on it, in commits or in its working tree alone. <RT·term>related</RT·term>: it shares a root commit with one and has diverged. <RT·term>unrepresented</RT·term>: nothing lasting on the corpus vouches for it: it shares no history with the corpus's projects, or it is subsumed by projects held only in the trash or a cache, or gone. These are printed for the administrator; the unrepresented are the projects to copy to the corpus.</li>
         <li>A project nested in another is sorted on its own; an outer project holding a nested project that is not subsumed is related, as clecating it would clecate what it holds.</li>
+        <li>A <RT·term>held</RT·term> project is a furthered or related one whose every commit a corpus project holds: what it has more is in its working tree alone, files changed, tracked files missing, files untracked or ignored. When the corpus holds each differing file, by its content, the project is clecated; when it does not, the work is to be committed and integrated. A held project is left when a file of it is staged and changed again, as its staged content is in neither the commit nor the working tree, and when a symbolic link differs, as no record keeps one.</li>
         <li>A <RT·term>submodule</RT·term> is a project nested in another and named in it: the outer project's commits hold a reference to the commit the submodule is at, a gitlink, not its files. Its <RT·code>.git</RT·code> is a file, <RT·code>gitdir: ../.git/modules/&lt;name&gt;</RT·code>, naming its repository, which git keeps in the outer project's <RT·code>.git/modules</RT·code>. A subsumed submodule is clecated with that repository, and its directory is left empty, as <RT·code>git submodule deinit</RT·code> leaves it, so the outer project keeps its reference and its status stays clean; the outer project can then be clecated too, or kept. Its record holds the <RT·code>.git</RT·code> file as a row, and the repository's files as rows under <RT·code>.git/</RT·code>, so a restore makes the repository again where the file names it. A <RT·code>.git</RT·code> file naming a repository outside the storage, or a linked worktree's, whose objects are another repository's, is left.</li>
         <li>A <RT·term>clone</RT·term> of a public repository with nothing of its own is a distribution, clecated for good once the administrator confirms it, as its publisher keeps it. A clone of a project the administrator publishes is not: the retired copy can be the authoritative source. So a clone is passed over whose origin's owner, as <RT·code>Thomas-Walker-Lynch</RT·code> in <RT·code>https://github.com/Thomas-Walker-Lynch/Mosaic.git</RT·code>, is in <RT·code>LIST__OWNER_AUTHORITATIVE</RT·code>, or one of whose commits is authored by an address in <RT·code>LIST__AUTHOR_AUTHORITATIVE</RT·code>, both in <RT·code>Operation·Distribution.py</RT·code>. The owners are <RT·code>Thomas-Walker-Lynch</RT·code> and <RT·code>ReasoningTechnology</RT·code>; the author list is empty until the addresses are given.</li>
       </ul>
@@ -849,6 +888,8 @@
         <li><RT·code>restore</RT·code> makes directories first, shallowest first, then git projects, then files, then archives, then sets the directories' times. A file is copied from a representative, or from any corpus file of its digest, should the representative have changed, and its digest is checked; a file of an expansion is taken back out of its archive. A git project is made from its record, its objects copied from the corpus projects, then its working tree checked out; a submodule's repository is made where its <RT·code>.git</RT·code> file names it, in the outer project's <RT·code>.git/modules</RT·code>, the outer project, shallower, being restored first. Nothing is restored over anything there now.</li>
         <li>What a restore cannot give back: the modification times of a git project's working tree files, which git does not keep, and the permission bits for group and other, which the view hides and refuses to set.</li>
         <li>Temporary files and distributions are clecated for good: nothing of them is kept, so their records say what was clecated, and a restore passes them over, saying where to fetch a clone again.</li>
+        <li>A held project's record keeps its repository as a subsumed project's does, and each tracked file its working tree did not hold, in <RT·code>Jizo__clecate__git_absent</RT·code>; each differing file is a record of its own, of the same operation, with its representatives, and the project's length is what its own record keeps. The restore checks the project out from its commit, takes the missing files and the differing ones away, then copies each differing file back. The project and its differing files are undone together: undoing any one of their records undoes them all. What was staged comes back unstaged, its content in the working tree as it was.</li>
+        <li>A subsumed project's working tree is read again before it is clecated: one changed since it was sorted is left.</li>
         <li>A node another operation clecated is passed over, not taken for a problem. A record of clecates not restored cannot be clecated.</li>
       </ul>
 
@@ -959,13 +1000,14 @@
 
       <p>
         A pass is a patch to the project. A change the patch cannot make, to a directory tree outside the project or to a session's database made by an earlier pass, comes with the pass as a command of the same name, <RT·code>pass_&lt;N&gt;</RT·code>, run once, with <RT·code>preview</RT·code> first. One that changes a session's database copies it first, by SQLite's backup, to <RT·code>session.sqlite3.backup_pass_&lt;N&gt;</RT·code> beside it; makes the change in one transaction; refuses while Jizo has the session open; and, run again, says the change was made before and does nothing. <RT·code>pass_40</RT·code> renamed the Raisinette session's <RT·code>subsuming</RT·code> list to <RT·code>furthered</RT·code>, moved its <RT·code>new</RT·code> projects into <RT·code>unrepresented</RT·code>, and gave both their documentation.
-       <RT·code>pass_41</RT·code> moved a session to pass 41's nomenclature: the tables <RT·code>Jizo__deletion*</RT·code> renamed <RT·code>Jizo__clecate*</RT·code>, three columns, every variable, the operations' recorded functions and arguments, and the procedure's recorded steps and lines, and the standard made 12. A schema change no longer needs a session reset, which loses the session's records: a companion command moves the session across.
+       <RT·code>pass_41</RT·code> moved a session to pass 41's nomenclature: the tables <RT·code>Jizo__deletion*</RT·code> renamed <RT·code>Jizo__clecate*</RT·code>, three columns, every variable, the operations' recorded functions and arguments, and the procedure's recorded steps and lines, and the standard made 12. A schema change no longer needs a session reset, which loses the session's records: a companion command moves the session across. <RT·code>pass_43</RT·code> added the table <RT·code>Jizo__clecate__git_absent</RT·code>, for the held projects, and made the standard 13.
       </p>
 
       <h1>Not yet done</h1>
 
       <ul>
-        <li>Reductions learned from reducing Raisinette by hand: the furthered, related and unrepresented git projects, each set reduced to one representative of the copies the retired archive holds, and the unrepresented copied to the corpus; a related project whose changed, untracked and ignored files the corpus holds, by digest, clecated; the limbo list, projects that differ in ignored files alone; a directory counted a project by its place, under a depot such as <RT·code>project</RT·code> or <RT·code>book</RT·code>, or beside projects; a git repository with no commits treated as a directory of files, not a group.</li>
+        <li>Reductions learned from reducing Raisinette by hand: the furthered, related and unrepresented git projects, each set reduced to one representative of the copies the retired archive holds, and the unrepresented copied to the corpus; the held projects with a differing file the corpus lacks, their work committed on the retired archive, then integrated; the diverged projects integrated as a branch; the limbo list, projects that differ in ignored files alone; a directory counted a project by its place, under a depot such as <RT·code>project</RT·code> or <RT·code>book</RT·code>, or beside projects; a git repository with no commits treated as a directory of files, not a group.</li>
+        <li>Python virtual environments, directories holding <RT·code>pyvenv.cfg</RT·code>, and <RT·code>node_modules</RT·code> directories, which their package managers make again: clecated for good once the administrator confirms them, as distributions are. On Raisinette a copy followed links, so a virtual environment's <RT·code>lib64</RT·code> is a second copy of its <RT·code>lib</RT·code>.</li>
         <li>The administrator's commit author addresses, for <RT·code>LIST__AUTHOR_AUTHORITATIVE</RT·code>, and a list of the public projects his projects depend on.</li>
         <li>Caches under other names taken out of the representatives: Chrome's <RT·code>Code Cache</RT·code> and <RT·code>Service Worker/CacheStorage</RT·code> under <RT·code>.config</RT·code>, <RT·code>.var/app/*/cache</RT·code>, Firefox's <RT·code>storage</RT·code>, Eclipse's <RT·code>.p2</RT·code>, and build directories; and a choice of which accounts' files are representatives, such as the archive accounts alone.</li>
         <li>The rest of the Unix commands.</li>

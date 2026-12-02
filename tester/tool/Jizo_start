@@ -1,2 +1,2 @@
 #!/bin/bash
-Jizo "$REPO_HOME/tester/data/mnt/Jizo/faux_corpus/home/Jizo_archive-tool_data" FI Archive
+Jizo "$REPO_HOME/tester/data/mnt/Jizo/faux_corpus/home/Jizo_archive-tool_data" FI Archive FI Temporary

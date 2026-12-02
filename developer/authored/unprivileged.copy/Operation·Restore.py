@@ -69,6 +69,7 @@ from Log import Log ,silent
 _git = importlib.import_module("Operation·Git")
 _archive = importlib.import_module("Operation·Archive")
 _distribution = importlib.import_module("Operation·Distribution")
+_held = importlib.import_module("Operation·GitHeld")
 import ArchiveFile
 
 FUNCTION = "restore"
@@ -131,9 +132,46 @@ def list__record(db ,list__clecated ,list__under ,list__chosen=()):
         "SELECT s.name ,n.path FROM Jizo__element e JOIN Jizo__node n ON n.id = e.node JOIN Jizo__storage s ON s.id = n.storage"
         " WHERE e.variable = ? AND e.member = ? AND e.position > 0 ORDER BY e.position" ,(id__variable ,record["member"]))]
       found.append(record)
+  if set__chosen:
+    found = record__with_project(db ,list__clecated ,list__under ,found)
   # the same node clecated, or thinned, twice: the later undone first
   found.sort(key=lambda r: (RANK__KIND[r["kind"]] ,r["path"].count(b"/") ,r["path"] ,-r["operation"]))
   return found
+
+def project__of(db ,record):
+  """
+  (operation ,node ,path) of the git record of the same operation holding
+  record, a file the working tree of a clecated project held that differed
+  from its commit; None when there is none.
+  """
+  if record["kind"] in ("git" ,"git-bare"): return None
+  path = record["path"]
+  for r in db.rows("SELECT d.node ,n.path FROM Jizo__clecate d JOIN Jizo__node n ON n.id = d.node"
+                   " WHERE d.operation = ? AND d.kind = 'git' AND n.storage = ?" ,(record["operation"] ,record["storage"])):
+    p = bytes(r["path"])
+    if path.startswith(p + b"/"): return (record["operation"] ,r["node"] ,p)
+  return None
+
+def record__with_project(db ,list__clecated ,list__under ,found):
+  """
+  The records found, chosen ones, with each git record's differing files,
+  and each such file's project, and its other files: a project and the
+  files that differed from its commit are restored together.
+  """
+  every = list__record(db ,list__clecated ,list__under)
+  set__project = set()
+  for record in found:
+    if record["kind"] == "git": set__project.add((record["operation"] ,record["node"] ,record["path"]))
+    else:
+      project = project__of(db ,record)
+      if project is not None: set__project.add(project)
+  set__chosen = {(r["operation"] ,r["node"]) for r in found}
+  for operation ,node ,path in set__project:
+    set__chosen.add((operation ,node))
+    for record in every:
+      if record["operation"] == operation and record["path"].startswith(path + b"/") and record["kind"] == "file":
+        set__chosen.add((record["operation"] ,record["node"]))
+  return [r for r in every if (r["operation"] ,r["node"]) in set__chosen]
 
 def is__empty_directory(fpa):
   return os.path.isdir(fpa) and not os.path.islink(fpa) and next(os.scandir(fpa) ,None) is None
@@ -256,6 +294,9 @@ def git__restore__made(db ,record ,fpa ,is__bare ,git_dir__module):
                                      ,stdin=subprocess.DEVNULL ,capture_output=True ,env=_git.ENV__GIT).returncode == 0:
     # read-tree, not reset or checkout, which would add to the reflogs restored
     git__command("--git-dir" ,git_dir ,"--work-tree" ,fpa ,"read-tree" ,"--reset" ,"-u" ,"HEAD")
+    # a project whose working tree differed from its commit: what it did not hold is taken away, and its
+    # differing files, records of their own, are copied back after it
+    _held.checkout__adjust(db ,record ,fpa)
 
 def run__restore(db ,id ,list__clecated=None ,list__under=None ,preview=False ,list__chosen=() ,out=silent):
   scratchpad = None
@@ -278,6 +319,7 @@ def run__restore(db ,id ,list__clecated=None ,list__under=None ,preview=False ,l
   list__directory__made = []  # (storage name ,path ,modified) of the directories restored; their times are set last, once nothing more is put in them
   set__holder = set()         # (storage name ,path) of each directory holding a node restored
   set__made = set()           # in a preview, the directories that would be made
+  set__project__restored = set()  # (operation ,node) of each git project restored, or that would be, in this run
 
   def problem(record ,why):
     log.line("left" ,Place.path__display(record["name"] ,record["path"]) ,why)
@@ -300,6 +342,8 @@ def run__restore(db ,id ,list__clecated=None ,list__under=None ,preview=False ,l
     "make the directories holding fpa that are not there"
     fpa__parent = os.path.dirname(fpa)
     if os.path.isdir(fpa__parent) or fpa__parent in set__made: return
+    # in a preview, a directory inside a project that would be checked out
+    if preview and any(fpa__parent.startswith(d + b"/") for d in set__made): return
     log.line("made" ,Place.text__display(fpa__parent) + "/" ,"it held what is restored, and was not recorded")
     if preview: set__made.add(fpa__parent)
     else: os.makedirs(fpa__parent)
@@ -367,6 +411,7 @@ def run__restore(db ,id ,list__clecated=None ,list__under=None ,preview=False ,l
         parent__make(record ,fpa)
         log.line("restored" ,display ,f"its commits from {representative}")
         set__made.add(fpa)
+        set__project__restored.add((record["operation"] ,record["node"]))
         continue
       parent__make(record ,fpa)
       try:
@@ -378,8 +423,15 @@ def run__restore(db ,id ,list__clecated=None ,list__under=None ,preview=False ,l
         continue
       list__directory__made.append((record["name"] ,record["path"] ,record["modified"]))
       log.line("restored" ,display ,f"its commits from {representative}")
+      set__project__restored.add((record["operation"] ,record["node"]))
       done(record)
     else:
+      project = project__of(db ,record)
+      if project is not None and project[:2] not in set__project__restored and not db.value(
+          "SELECT 1 FROM Jizo__clecate__restored WHERE operation__clecate = ? AND node = ?" ,project[:2]):
+        problem(record ,f"it differed from the commit of the project holding it, which is not restored:"
+                f" undo it with {Record.record__text(*project[:2])}")
+        continue
       if is__there(fpa):
         problem(record ,"something is there now")
         continue

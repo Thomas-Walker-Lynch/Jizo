@@ -21,6 +21,7 @@ _ls = _importlib.import_module("Operation·ls")
 _same_length = _importlib.import_module("Operation·SameLength")
 _special = _importlib.import_module("Operation·Special")
 _git = _importlib.import_module("Operation·Git")
+_held = _importlib.import_module("Operation·GitHeld")
 _class = _importlib.import_module("Operation·Class")
 _group = _importlib.import_module("Operation·Group")
 _clecate = _importlib.import_module("Operation·Clecate")
@@ -71,6 +72,11 @@ def make__list__git_relation(corpus ,retired ,subsumed ,furthered ,related ,unre
 def make__list__git_represented(projects ,exclude ,represented ,unrepresented):
   """Sort the members of projects, such as the subsumed list, by their holders: those with a corpus project that is still there and lies outside the nodes of exclude, such as the trash and the caches, to represented, with those representatives; the rest to unrepresented, with the projects that share no history with the corpus's."""
   _git.represented__make(Session.db__required() ,projects ,exclude ,represented ,unrepresented ,out=_out)
+
+@_reported
+def ls_git_difference(projects ,exclude ,held ,files):
+  """For each project of projects, such as the furthered or the related list, whose every commit a corpus project of its member holds, a representative outside the nodes of exclude, such as the trash and the caches: append it to held with those corpus projects, and each file of its working tree that differs from its commit, untracked or ignored, to files, a file metadata list, for make__class__length."""
+  _held.ls__make(Session.db__required() ,projects ,exclude ,held ,files ,out=_out)
 
 @_reported
 def make__class__length(corpus ,retired ,name ,empty=False):

@@ -245,6 +245,15 @@ def git(fpa__git_dir ,fpa__work_tree ,*argument):
     raise GitError(said[-1] if said else f"git {argument[0]} failed")
   return result.stdout.decode("utf-8" ,"surrogateescape").splitlines()
 
+def git__raw(fpa__git_dir ,fpa__work_tree ,*argument):
+  "git's output as bytes, for output separated by NUL, run as git does"
+  command = LIST__GIT + ["--git-dir" ,fpa__git_dir] + (["--work-tree" ,fpa__work_tree] if fpa__work_tree else []) + list(argument)
+  result = subprocess.run(command ,stdin=subprocess.DEVNULL ,capture_output=True ,env=ENV__GIT)
+  if result.returncode != 0:
+    said = result.stderr.decode("utf-8" ,"backslashreplace").strip().splitlines()
+    raise GitError(said[-1] if said else f"git {argument[0]} failed")
+  return result.stdout
+
 def git_dir__of(name__storage ,path):
   """
   (git_dir ,work_tree) of the project at the node path on the storage named
@@ -646,6 +655,17 @@ def clecate__run(db ,id ,name__projects=None ,preview=False ,out=silent):
       refuse(r ,f"the project nested in it at {Place.bytes__text(os.path.relpath(list__nested__left[0] ,fpa))}"
              " is not clecated with a record of its own; give it in the same list")
       continue
+    # sorted subsumed by its commits, with nothing differing in its working tree: still so now
+    if not is__recorded and not is__bare(fpa):
+      try:
+        git_dir ,work_tree = git_dir__of(r["name"] ,bytes(r["path"]))
+        list__status = git(git_dir ,work_tree ,"status" ,"--porcelain=v1" ,"--untracked-files=all" ,"--ignored")
+      except GitError as why:
+        refuse(r ,f"git cannot read it now: {why}")
+        continue
+      if any(line.strip() for line in list__status):
+        refuse(r ,"its working tree differs from its commit now; it has changed since it was sorted")
+        continue
     if preview:
       log.line("would clecate" ,display ,"" if git_dir__module is None
                else f"a submodule, with its repository {Place.text__display(git_dir__module)}; its directory is left empty")
