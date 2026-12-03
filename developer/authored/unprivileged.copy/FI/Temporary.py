@@ -13,6 +13,10 @@ proves useful past its job moves to a namespace of its own.
                     the procedure's record of each line run: where it
                     stands, when it started and finished, and the last
                     operation before it
+  project_state([suffix] [,show])
+                    each project on the retired archive, git, hg and
+                    makefile, counted by where it stands: clecated, or
+                    left and why; show lists those of a state
 """
 
 import os as _os
@@ -27,6 +31,7 @@ for _dirpa in (_dirpa__work ,_os.path.join(_os.path.dirname(_dirpa__work) ,"priv
 import Shell as _Shell
 import Session as _Session
 from Log import out__print as _out
+import Place as _Place
 
 _reported = _Shell.reported__make(_Session.LIST__ERROR)
 
@@ -72,3 +77,82 @@ def procedure_line(step=None ,retired=None):
   for r in _procedure__line(_Session.db__required() ,step ,retired):
     _out(f"  {r['retired']}{r['suffix']}  {r['step']:<34}  {r['position'] + 1:>3}  {r['started']}  {r['finished'] or 'unfinished':<20}"
          f"  {r['operation__before']:>5}  {r['text'][:110]}")
+
+
+# the states a project on the retired archive can be in, in the order they are printed
+LIST__STATE = [
+  "clecated: subsumed, every commit and file on the corpus"
+  ,"clecated: held, its commits on the corpus, its differing files there too"
+  ,"clecated: other"
+  ,"left: subsumed, but not clecated"
+  ,"left: held, differing files not on the corpus"
+  ,"left: held, a project nested in it not clecated"
+  ,"left: held, other"
+  ,"left: furthered, commits the corpus lacks"
+  ,"left: related, diverged from the corpus"
+  ,"left: unrepresented, not on the corpus but in its trash or caches, or not at all"
+  ,"left: unsorted, refused when sorted"
+  ,"left: hg repository, not sorted by Jizo"
+  ,"left: makefile group, not sorted by Jizo"
+]
+
+def _set__node(db ,name):
+  "the nodes at position 0 of the variable's members, an empty set when it is not declared"
+  id = db.value("SELECT id FROM Jizo__variable WHERE name = ?" ,(name,))
+  if id is None: return set()
+  return {r["node"] for r in db.rows("SELECT DISTINCT e.node FROM Jizo__element e JOIN Jizo__operation o ON o.id = e.operation"
+                                     " WHERE e.variable = ? AND e.position = 0 AND o.state = 'complete'" ,(id,))}
+
+def _project__state(db ,suffix):
+  """
+  [(state ,path for a person ,reason or '')] for each project on the retired
+  archive: each git project of list_git-project_retired<suffix>, and each hg
+  repository and makefile group, by the lists the look and the reductions made,
+  the clecates standing, and the last problem recorded at its path.
+  """
+  def node__set(name): return _set__node(db ,name + suffix)
+  set__clecated = {r["node"] for r in db.rows(
+    "SELECT c.node FROM Jizo__clecate c WHERE c.kind IN ('git' ,'git-bare') AND NOT EXISTS (SELECT 1 FROM"
+    " Jizo__clecate__restored r WHERE r.operation__clecate = c.operation AND r.node = c.node)")}
+  set__subsumed = node__set("list_git-project_subsumed")
+  set__furthered = node__set("list_git-project_furthered")
+  set__related = node__set("list_git-project_related")
+  set__unrepresented = node__set("list_git-project_unrepresented")
+  set__held = node__set("list_git-project_held")
+  list__node = [(n ,"git") for n in sorted(node__set("list_git-project_retired"))]
+  list__node += [(n ,"hg") for n in sorted(node__set("list_hg_retired"))]
+  list__node += [(n ,"makefile") for n in sorted(node__set("list_makefile_retired"))]
+  found = []
+  for node ,kind in list__node:
+    r = db.row("SELECT s.name ,n.storage ,n.path FROM Jizo__node n JOIN Jizo__storage s ON s.id = n.storage WHERE n.id = ?" ,(node,))
+    problem = db.row("SELECT text FROM Jizo__problem WHERE storage = ? AND path = ? ORDER BY id DESC LIMIT 1" ,(r["storage"] ,r["path"]))
+    reason = problem["text"] if problem else ""
+    if kind == "hg": state = LIST__STATE[11]
+    elif kind == "makefile": state = LIST__STATE[12]
+    elif node in set__clecated:
+      state = LIST__STATE[0] if node in set__subsumed else LIST__STATE[1] if node in set__held else LIST__STATE[2]
+      reason = ""
+    elif node in set__held:
+      state = (LIST__STATE[4] if "differing file" in reason and "not on the corpus" in reason
+               else LIST__STATE[5] if "nested in it" in reason else LIST__STATE[6])
+    elif node in set__unrepresented: state = LIST__STATE[9]
+    elif node in set__subsumed: state = LIST__STATE[3]
+    elif node in set__furthered: state = LIST__STATE[7]
+    elif node in set__related: state = LIST__STATE[8]
+    else: state = LIST__STATE[10]
+    found.append((state ,_Place.path__display(r["name"] ,bytes(r["path"])) ,reason))
+  return found
+
+@_reported
+def project_state(suffix="_Raisinette" ,show=None):
+  """Count each project on the retired archive, git, hg and makefile, by where it stands: clecated, and how, or left, and why, by the lists the look made with suffix; show, a state's text or a part of it, such as 'left' or 'held', lists those projects with the reason recorded for each."""
+  found = _project__state(_Session.db__required() ,suffix)
+  count = {}
+  for state ,_ ,_ in found: count[state] = count.get(state ,0) + 1
+  for state in LIST__STATE:
+    if state in count: _out(f"  {count[state]:6}  {state}")
+  _out(f"  {len(found):6}  projects in all")
+  if show is not None:
+    for state ,path ,reason in found:
+      if show in state:
+        _out(f"  {state.split(',')[0]:<26} {path}" + (f"  ({reason})" if reason else ""))

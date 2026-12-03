@@ -40,6 +40,8 @@ The procedure:
      confirms, leaving out those given in drop__distribution, and the
      temporary nodes, for good; then the
      directories all that left empty
+  7  Temporary.project_state counts each project by where it stands, and
+     lists those left, the subsumed ones clecated
 
 Listing the files before the git projects are clecated lists the same files
 as after: the files of every group are left out, and the subsumed projects
@@ -71,7 +73,7 @@ Usage: test_procedure run
   run                  run the test
 """
 
-import hashlib ,os ,stat ,sqlite3 ,subprocess ,sys
+import hashlib ,os ,re ,stat ,sqlite3 ,subprocess ,sys
 from pathlib import Path
 import Test
 
@@ -211,6 +213,25 @@ def test():
         and len(list__head("list_file_clecated")) == 4
         and sorted(list__head("list_directory_clecated")) == ["deep" ,"deep/1" ,"deep/1/2" ,"old/photo"]
         ,repr((list__head("list_git-project_clecated") ,list__head("list_file_clecated") ,list__head("list_directory_clecated"))))
+
+  said = shell('Temporary.project_state(suffix="" ,show="left")\n')
+  check("no error at the prompt" ,is__clean(said) ,said)
+  def count__of(state):
+    match = re.search(rf"^(?:>>> )? *(\d+)  {re.escape(state)}" ,said ,re.M)
+    return int(match.group(1)) if match else 0
+  check("7  project_state counts each project by where it stands, and lists those left, each with its state"
+        ,count__of("clecated: subsumed") == 2 and count__of("left: held") == 1 and count__of("left: furthered") == 2
+        and count__of("left: related") == 2 and count__of("left: unrepresented") == 2 and count__of("left: unsorted") == 1
+        and count__of("left: hg repository") == 1 and count__of("left: makefile group") == 1
+        and count__of("projects in all") == 12
+        and all(re.search(rf"^  {re.escape(state)} +/mnt/Jizo/faux_retired/{re.escape(name)}(  \(|$)" ,said ,re.M)
+                for state ,name in (("left: held" ,"old/git/demo-dirty") ,("left: furthered" ,"old/git/demo-branch")
+                                    ,("left: furthered" ,"old/git/outer/sub") ,("left: related" ,"old/git/demo-diverged")
+                                    ,("left: related" ,"old/git/outer") ,("left: unrepresented" ,"old/git/other")
+                                    ,("left: unrepresented" ,"old/build/tool/lib") ,("left: unsorted" ,"old/git/worktree")
+                                    ,("left: hg repository" ,"old/hg/notes") ,("left: makefile group" ,"old/build/tool")))
+        and "demo-old" not in said
+        ,said)
 
   print(f"summary: {count['PASS']} passed, {count['FAIL']} failed")
   return 0 if count["FAIL"] == 0 else 1

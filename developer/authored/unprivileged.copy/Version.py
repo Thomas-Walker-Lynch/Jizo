@@ -12,7 +12,7 @@ VERSION changes when Jizo is released.
 """
 
 VERSION = "0.1"
-PASS = 49
+PASS = 50
 
 def text():
   "Jizo's version with its pass number, as v0.1.48"
