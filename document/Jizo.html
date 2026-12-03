@@ -666,7 +666,30 @@
                                              relation reasons, and the rest by the start of their text
         procedure_line([step] [,retired])    the procedure's record of each line it ran: where it stood,
                                              when it started and finished, the last operation before it
+        project_state([suffix] [,show])      each project on the retired archive, git, hg and makefile,
+                                             counted by where it stands; show lists those of a state
       </RT·code>
+
+      <p>
+        <RT·code>project_state</RT·code> sorts each project on the retired archive by the lists the look and the reductions made with the suffix, <RT·code>_Raisinette</RT·code> by default, the clecates standing, and the last problem recorded at its path:
+      </p>
+      <RT·code>
+        clecated: subsumed      every commit and file on the corpus
+        clecated: held          its commits on the corpus, its differing files there too
+        left: subsumed          subsumed, but not clecated; the reason recorded says why
+        left: held              its commits on the corpus, but differing files, or a project nested
+                                in it, not there
+        left: furthered         commits the corpus lacks
+        left: related           diverged from the corpus
+        left: unrepresented     not on the corpus, but in its trash or caches, or not at all
+        left: unsorted          refused when sorted: no commits, or a .git file naming a repository
+                                off the storage
+        left: hg repository     not sorted by Jizo
+        left: makefile group    not sorted by Jizo
+      </RT·code>
+      <p>
+        <RT·code>show</RT·code> is a state, or a part of one, such as <RT·code>"left"</RT·code> or <RT·code>"held"</RT·code>; the projects in it are listed, each with the reason recorded. The projects left are those integration takes: committing a held project's differing files, bringing a furthered or related one into the corpus's project, and copying an unrepresented one in.
+      </p>
 
       <h1>Installing</h1>
 
@@ -703,6 +726,7 @@
         <li>It refuses a <RT·code>/usr/local/lib</RT·code> another account owns or can write, checks that bindfs is installed, in <RT·code>/usr/bin</RT·code> or <RT·code>/usr/local/bin</RT·code>, refuses an installed file another account can change, and refuses anything in <RT·code>/usr/local/lib/Jizo</RT·code> but the two directories and what earlier layouts put there, which it removes: <RT·code>mount</RT·code>, <RT·code>unmount</RT·code> and their modules in <RT·code>/usr/local/lib/Jizo</RT·code> itself, and the directories <RT·code>Privileged</RT·code> and <RT·code>Unprivileged</RT·code>.</li>
         <li>It writes only what differs from what is installed, saying for each file whether it is added, updated or removed, a file the checkout no longer has being removed, and that nothing changed when nothing did. <RT·code>preview</RT·code> lists the changes; <RT·code>remove</RT·code> takes the installation away.</li>
         <li>It first says what it compared: for each directory, the number of files in the checkout's <RT·code>consumer</RT·code> and in the installation, and the session database standard each holds in <RT·code>Database.py</RT·code>, as Jizo refuses a session of another standard. <RT·code>consumer</RT·code> is filled by <RT·code>build</RT·code> and <RT·code>promote</RT·code> from <RT·code>developer/authored</RT·code>, so when the two differ it warns, naming the files: a change not built is not installed, and <RT·code>install</RT·code> would otherwise say nothing would change.</li>
+        <li>It reads its command before anything else: a word not among <RT·code>preview</RT·code>, <RT·code>diff</RT·code>, <RT·code>run</RT·code> and <RT·code>remove</RT·code> does nothing, and says so, and <RT·code>remove</RT·code> takes nothing after it. Before pass 51, a word not among them, given <RT·code>from &lt;dirp&gt;</RT·code>, fell through to <RT·code>remove</RT·code>: under root, <RT·code>install fun from .</RT·code>, a slip for <RT·code>run</RT·code>, removed <RT·code>/usr/local/lib/Jizo</RT·code>. <RT·code>test_install_argument</RT·code> checks this.</li>
       </ul>
 
       <p>
