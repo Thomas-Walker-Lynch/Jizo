@@ -7,8 +7,6 @@
 temp.*
 **/scratchpad/*
 !**/scratchpad/.gitignore
-*.patch
-/tester/data/
 
 # Python
 __pycache__/
@@ -29,3 +27,7 @@ __pycache__/
 *.bak
 *.swp
 .DS_Store
+
+# Jizo
+*.patch
+/tester/data/

@@ -1,15 +1,3 @@
 #!/usr/bin/env bash
 script_afp=$(realpath "${BASH_SOURCE[0]}")
 
-# The commands promoted to consumer/, so the tester runs what was promoted by
-# name: from consumer/unprivileged Jizo, session_Archive and session, and
-# from consumer/privileged mount and unmount, which a test runs under the
-# tester's own account. They come after the role's tool directory, which
-# stays first, and before the shared and system directories, so in this
-# shell `mount` is the Jizo mount, the system's being /usr/bin/mount.
-# FI_PATH is not set: Jizo finds Shell, Unix and Archive in the FI directory
-# beside it.
-PATH="$ROLE_HOME/tool:$REPO_HOME/consumer/unprivileged:$REPO_HOME/consumer/privileged:$PATH"
-if declare -F clean_path >/dev/null; then clean_path; fi
-export PATH
-unset FI_PATH
