@@ -469,10 +469,15 @@ def CLI(argv=None):
     return 0
   command ,rest = argv[0] ,argv[1:]
   dirpa__from = None
-  if len(rest) == 2 and rest[0] == "from" and command != "remove":
+  # the command is checked first, whatever follows it: a word not among them, such as a typing slip, does nothing
+  if command not in ("preview" ,"diff" ,"run" ,"remove"):
+    print(f"Error: install has no command {command!r}; run install with no arguments for its usage" ,file=sys.stderr)
+    return 2
+  if command != "remove" and len(rest) == 2 and rest[0] == "from":
     dirpa__from = rest[1]
-  elif rest or command not in ("preview" ,"diff" ,"run" ,"remove"):
-    print("Error: run install with no arguments for its usage" ,file=sys.stderr)
+  elif rest:
+    print(f"Error: install {command} takes " + ("nothing after it" if command == "remove" else "nothing, or from <consumer dirp>")
+          + "; run install with no arguments for its usage" ,file=sys.stderr)
     return 2
   try:
     if command == "preview": return preview(dirpa__from ,out=out__print)

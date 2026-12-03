@@ -1,0 +1,59 @@
+#!/usr/bin/env -S python3 -B
+# -*- mode: python; coding: utf-8; python-indent-offset: 2; indent-tabs-mode: nil -*-
+"""
+test_install_argument
+
+Test that install reads its command before anything else: a word that is
+not one of its commands, or a command given what it does not take, does
+nothing and says so, exit status 2. It runs the checkout's
+consumer/privileged/install under the tester's account, which is not root,
+so a command that went on to work would be refused for that, exit status 1,
+and never change /usr/local/lib/Jizo.
+
+  1  fun from ., a slip for run: no command fun
+  2  remove from .: remove takes nothing after it
+  3  run from . more: too much after run
+  4  help, -h: the usage, exit status 0
+
+Before pass 51, a word not among the commands, given from <dirp>, fell
+through to remove: as root, install fun from . removed /usr/local/lib/Jizo.
+
+Each check prints PASS or FAIL; the exit status is 0 when every check
+passes, and 1 otherwise.
+
+Usage: test_install_argument run
+
+  help | -h | --help   print this message (also printed when given no arguments)
+  run                  run the test
+"""
+
+import os ,subprocess ,sys
+import Test
+
+def install(*argv):
+  "(exit status ,what it printed) of the checkout's install given argv"
+  fpa = Test.dirpa__tester().parent / "consumer" / "privileged" / "install"
+  result = subprocess.run([str(fpa) ,*argv] ,capture_output=True ,text=True ,cwd=fpa.parent.parent)
+  return result.returncode ,result.stdout + result.stderr
+
+def test():
+  check = Test.Check()
+  print("test_install_argument")
+  if os.geteuid() == 0:
+    check("the test runs under an account that is not root" ,False ,"run it in the tester role")
+    return check.summary()
+  status ,said = install("fun" ,"from" ,".")
+  check("1  fun from .: refused as no command, exit status 2, nothing removed"
+        ,status == 2 and "no command 'fun'" in said and "removed" not in said ,f"{status}: {said}")
+  status ,said = install("remove" ,"from" ,".")
+  check("2  remove from .: refused, remove takes nothing after it, exit status 2"
+        ,status == 2 and "remove takes nothing after it" in said ,f"{status}: {said}")
+  status ,said = install("run" ,"from" ,"." ,"more")
+  check("3  run from . more: refused, exit status 2" ,status == 2 and "install run takes" in said ,f"{status}: {said}")
+  status ,said = install("help")
+  status__h ,_ = install("-h")
+  check("4  help and -h print the usage, exit status 0" ,status == 0 and status__h == 0 and "Usage" in said ,f"{status}: {said[:300]}")
+  return check.summary()
+
+if __name__ == "__main__":
+  sys.exit(Test.CLI("test_install_argument" ,__doc__ ,test))

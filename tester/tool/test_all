@@ -30,6 +30,7 @@ The tests, in the order run:
   test_distribution releases and public clones, confirmed, then clecated for good
   test_report       Archive.Report: state, history and reduction
   test_out          a work function prints only when its caller gives it an out that prints
+  test_install_argument  install reads its command first: a word not among its commands does nothing
   test_retired_reduce Archive.Procedure.retired__reduce: the whole reduction of a retired archive
   test_retired_reduce_resume
                      retired__reduce interrupted in its look step, then carried on
@@ -48,7 +49,7 @@ import Test
 from pathlib import Path
 
 LIST__TEST = ["test_group" ,"test_class" ,"test_git_clecate" ,"test_submodule_clecate" ,"test_session_local" ,"test_held_project" ,"test_file_clecate" ,"test_procedure" ,"test_restore"
-              ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report" ,"test_out"
+              ,"test_trash" ,"test_prefix" ,"test_temporary" ,"test_archive" ,"test_expansion" ,"test_distribution" ,"test_report" ,"test_out" ,"test_install_argument"
               ,"test_retired_reduce" ,"test_retired_reduce_resume" ,"test_reduce_project"]
 
 
